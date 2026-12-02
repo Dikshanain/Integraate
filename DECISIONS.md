@@ -52,3 +52,12 @@
    error-prone to get right by hand, and the plug captures all of it correctly by
    construction. Goodwill and NCI are still computed properly per policy §4, not absorbed
    into the plug.
+
+7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** Tried
+   `google/gemma-4-31b-it:free` first (OpenRouter's free-tier catalog, checked live via its
+   public `/models` endpoint); it returned `429 Too Many Requests` consistently - that model's
+   shared free pool was saturated, not a problem with our key or code. Switched to
+   `nvidia/nemotron-3.5-lightning:free`, which succeeded on the first call: an accurate,
+   non-invented summary of all 9 `issues.json` entries. No credits purchased - both models are
+   `:free`-suffixed. A fuller benchmark against 2-3 candidates (per the original plan) can
+   still be run later if a more rigorous comparison is wanted.
