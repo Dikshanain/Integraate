@@ -18,3 +18,14 @@
    Chose to post the earlier-entered one (JE-014) and hold the later (JE-019) as a flagged
    duplicate, rather than posting both or guessing which is the error - a disclosed tie-break,
    not a silent drop.
+
+4. **Equity translated at closing rate, not a guessed "historical" rate.** `group_policies.md`
+   §2 says equity uses historical rates but doesn't say which given rate counts as historical.
+   First instinct was to pick a stand-in (opening rate for the US, acquisition-date spot rate
+   for India) - rejected on review: `prior_year_group.csv` already gives the group's real
+   opening equity in GBP, so re-deriving it via a guessed rate was unnecessary, and §4 already
+   names the closing rate for India's acquisition accounting (goodwill), so inventing a
+   different "spot" rate for India's equity contradicted the one rate the policy does specify.
+   Applying the closing rate uniformly to all non-P&L accounts avoids guessing a category the
+   policy left undefined, and the real equity roll-forward (opening balance + this year's
+   translated profit) happens from given data at the aggregation stage, not from this rate.
