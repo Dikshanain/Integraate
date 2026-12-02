@@ -19,5 +19,6 @@ def acquisition_accounting():
     return {
         "goodwill_at_acquisition": (CONSIDERATION_INR - NET_ASSETS_AT_COMPLETION_INR * ownership) / closing_rate,
         "nci_at_acquisition": (NET_ASSETS_AT_COMPLETION_INR * (1 - ownership)) / closing_rate,
+        "nci_pct": 1 - ownership,
         "lineage": lineage,
     }

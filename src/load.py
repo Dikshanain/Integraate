@@ -43,6 +43,10 @@ def load_in_pl_monthly():
     return _read_csv("in_pl_monthly.csv")
 
 
+def load_prior_year_group():
+    return _read_csv("prior_year_group.csv")
+
+
 def load_intercompany():
     return _read_csv("intercompany.csv")
 

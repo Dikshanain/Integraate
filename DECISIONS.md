@@ -40,3 +40,15 @@
    to 7300"), not something to force to zero. `intercompany_difference` is reported as two
    figures (the in-transit amount, and the P&L FX residual) rather than one netted number,
    since they have different causes and only one of them is an error being corrected.
+
+6. **Group equity built from the roll-forward, not by re-eliminating each entity's local
+   equity.** Group equity comes from `prior_year_group.csv`'s opening balances plus this
+   year's profit and NCI movement - not from summing each entity's own share capital/retained
+   earnings rows, which only make sense standalone. "Investments in subsidiaries" (1600, 1610)
+   are excluded from group assets for the same reason - not a real external asset once
+   consolidated. The translation reserve is the single plug that makes the balance sheet
+   balance, rather than hand-decomposing it into separate FX causes (rate mismatches between
+   BS/P&L translation, the acquisition's USD-vs-INR measurement path) - that decomposition is
+   error-prone to get right by hand, and the plug captures all of it correctly by
+   construction. Goodwill and NCI are still computed properly per policy §4, not absorbed
+   into the plug.
