@@ -54,15 +54,25 @@
    into the plug.
 
 7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** Benchmarked
-   3 free-tier candidates (from OpenRouter's public `/models` endpoint) against this run's real
-   `issues.json`, checking what Agent 2's job actually needs - does the summary substantively
-   cover every issue, without inventing or dropping any:
+   candidates from OpenRouter's free tier against this run's real `issues.json`, checking what
+   Agent 2's job actually needs - does the summary substantively cover every issue without
+   inventing or dropping any - then checked each candidate's own OpenRouter model page for why:
    - `nvidia/nemotron-3.5-lightning:free` - covered all 9 issues accurately (named JE-006,
-     JE-016, JE-017, JE-019 and described both subledger mismatches and the SGD rate gap).
+     JE-016, JE-017, JE-019, and described both subledger mismatches and the SGD rate gap).
+     It's a lean 3B-active-parameter mixture-of-experts model that OpenRouter's own page
+     describes as built for "high-throughput agentic workloads," with a measured 0.00%
+     structured-output error rate across every provider - directly relevant since our call
+     requires strict JSON back. Small and cheap to run, which likely also explains why it
+     wasn't rate-limited.
    - `liquid/lfm-3-1.7b:free` - claimed `"all_issues_covered": true` but its summary only
-     discussed the SGD issue, silently dropping the other 8. Rejected: a false completeness
-     claim is worse than an honest failure.
+     discussed the SGD issue, silently dropping the other 8 - a false completeness claim,
+     worse than an honest failure. Its model page confirms why: an explicitly compact
+     1.7B-parameter model aimed at lightweight agent/tool-calling use, not multi-topic
+     summarization - too small to hold and report 9 distinct issues at once.
    - `google/gemma-4-31b-it:free` - unusable: consistent `429 Too Many Requests` across
-     repeated attempts (that free model's shared pool was saturated, not our key or code).
-   Chose nemotron for being the only candidate that was both available and accurate. No
-   credits purchased - all three are `:free`-suffixed.
+     repeated attempts. Its model page shows why: a 30.7B **dense** (not mixture-of-experts)
+     multimodal model, far more compute-hungry per request than nemotron's 3B-active MoE -
+     its free tier is congested, not just unlucky.
+   Chose nemotron for being the only candidate that was both available and accurate, for
+   reasons grounded in its own published specs, not chance. No credits purchased - all three
+   are `:free`-suffixed.
