@@ -9,12 +9,23 @@ Dispositions (see DECISIONS.md):
 from decimal import Decimal
 
 from . import load
+from .normalize import UK_OVERRIDES
 from .validate import classify_journals
 
 
+def _group_code(entity, local_account, map_uk, map_in):
+    # US's own chart already uses group codes; UK/India entries use local codes that need mapping.
+    if entity == "UK":
+        return UK_OVERRIDES.get(local_account, map_uk[local_account])
+    if entity == "IN":
+        return map_in[local_account]
+    return local_account
+
+
 def post_adjustments():
+    map_uk, map_in = load.load_map_uk(), load.load_map_in()
     entries = load.load_adjustments()
-    facts = classify_journals(entries, load.load_group_coa(), load.load_map_uk(), load.load_map_in())
+    facts = classify_journals(entries, load.load_group_coa(), map_uk, map_in)
 
     posted_lines, dispositions = [], []
     for f in facts:
@@ -31,7 +42,7 @@ def post_adjustments():
         dispositions.append({"id": e["id"], "entity": e["entity"], "status": status, "reason": reason})
         if status == "posted":
             posted_lines += [
-                {"entity": e["entity"], "group_code": l["account"],
+                {"entity": e["entity"], "group_code": _group_code(e["entity"], l["account"], map_uk, map_in),
                  "amount": Decimal(l["debit"]) - Decimal(l["credit"]),
                  "lineage": [{"file": "adjustments.json", "row": e["id"]}]}
                 for l in e["lines"]

@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from . import load
 from .normalize import normalize_all
+from .post_adjustments import post_adjustments
 
 POST_ACQUISITION_MONTHS = {"2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12"}
 
@@ -27,7 +28,8 @@ def _in_pl_post_acquisition(map_in):
 
 
 def scoped_rows():
-    """normalize_all()'s rows, with India's full-year P&L rows replaced by the post-acquisition-only total."""
+    """normalize_all()'s rows, with India's full-year P&L rows replaced by the post-acquisition-only
+    total, plus every posted adjustment (already dated within scope, so added as-is)."""
     group_coa, map_in = load.load_group_coa(), load.load_map_in()
     post_totals = _in_pl_post_acquisition(map_in)
     # Drop India's full-year P&L rows (they include pre-acquisition trading); its balance-sheet
@@ -38,4 +40,5 @@ def scoped_rows():
         {"entity": "IN", "group_code": code, "amount": bucket["amount"], "lineage": bucket["lineage"]}
         for code, bucket in post_totals.items()
     ]
-    return rows
+    posted_lines, _ = post_adjustments()
+    return rows + posted_lines

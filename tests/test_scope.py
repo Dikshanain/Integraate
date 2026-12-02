@@ -3,6 +3,8 @@ from decimal import Decimal
 import pytest
 
 from src import load
+from src.normalize import normalize_all
+from src.post_adjustments import post_adjustments
 from src.scope import scoped_rows
 
 
@@ -19,9 +21,11 @@ def test_india_revenue_restricted_to_post_acquisition(rows):
     assert _in_amount(rows, "4100") == Decimal("-437000000.00")
 
 
-def test_india_post_acquisition_profit_is_42m(rows):
+def test_india_post_acquisition_profit_includes_posted_adjustments(rows):
+    # 42m from the monthly P&L, less 9.2m of posted December accruals/depreciation (JE-012,
+    # 013, 018, 020); JE-015 just reclassifies COGS/OTH so it nets to zero.
     pl_codes = ["4100", "5100", "6100", "6200", "6400", "6500", "7100", "8100"]
-    assert -sum(_in_amount(rows, c) for c in pl_codes) == Decimal("42000000.00")
+    assert -sum(_in_amount(rows, c) for c in pl_codes) == Decimal("32800000.00")
 
 
 def test_india_balance_sheet_unaffected(rows):
@@ -30,11 +34,14 @@ def test_india_balance_sheet_unaffected(rows):
     ))
 
 
-def test_india_row_count_unchanged(rows):
-    assert sum(r["entity"] == "IN" for r in rows) == len(load.load_tb_in())
+def test_india_row_count_includes_posted_adjustment_lines(rows):
+    posted_lines, _ = post_adjustments()
+    in_posted = sum(r["entity"] == "IN" for r in posted_lines)
+    assert sum(r["entity"] == "IN" for r in rows) == len(load.load_tb_in()) + in_posted
 
 
-def test_us_and_uk_untouched(rows):
-    from src.normalize import normalize_all
-    full = normalize_all()
-    assert [r for r in rows if r["entity"] != "IN"] == [r for r in full if r["entity"] != "IN"]
+def test_us_and_uk_rows_are_normalized_plus_posted_adjustments(rows):
+    posted_lines, _ = post_adjustments()
+    expected = ([r for r in normalize_all() if r["entity"] != "IN"]
+                + [r for r in posted_lines if r["entity"] != "IN"])
+    assert [r for r in rows if r["entity"] != "IN"] == expected
