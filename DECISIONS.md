@@ -53,11 +53,16 @@
    construction. Goodwill and NCI are still computed properly per policy §4, not absorbed
    into the plug.
 
-7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** Tried
-   `google/gemma-4-31b-it:free` first (OpenRouter's free-tier catalog, checked live via its
-   public `/models` endpoint); it returned `429 Too Many Requests` consistently - that model's
-   shared free pool was saturated, not a problem with our key or code. Switched to
-   `nvidia/nemotron-3.5-lightning:free`, which succeeded on the first call: an accurate,
-   non-invented summary of all 9 `issues.json` entries. No credits purchased - both models are
-   `:free`-suffixed. A fuller benchmark against 2-3 candidates (per the original plan) can
-   still be run later if a more rigorous comparison is wanted.
+7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** Benchmarked
+   3 free-tier candidates (from OpenRouter's public `/models` endpoint) against this run's real
+   `issues.json`, checking what Agent 2's job actually needs - does the summary substantively
+   cover every issue, without inventing or dropping any:
+   - `nvidia/nemotron-3.5-lightning:free` - covered all 9 issues accurately (named JE-006,
+     JE-016, JE-017, JE-019 and described both subledger mismatches and the SGD rate gap).
+   - `liquid/lfm-3-1.7b:free` - claimed `"all_issues_covered": true` but its summary only
+     discussed the SGD issue, silently dropping the other 8. Rejected: a false completeness
+     claim is worse than an honest failure.
+   - `google/gemma-4-31b-it:free` - unusable: consistent `429 Too Many Requests` across
+     repeated attempts (that free model's shared pool was saturated, not our key or code).
+   Chose nemotron for being the only candidate that was both available and accurate. No
+   credits purchased - all three are `:free`-suffixed.
