@@ -61,34 +61,55 @@ def check_tb_balances(tb_us, tb_uk, tb_in):
     return issues
 
 
-def check_journals(entries, group_coa, map_uk, map_in):
+def classify_journals(entries, group_coa, map_uk, map_in):
+    """One pass of facts about every entry: balance, FY validity, unmapped accounts, duplicates.
+    Used both to report Stage 1 issues and to decide Stage 3 postings, so the facts are computed once.
+    """
     valid_accounts = {"US": set(group_coa), "UK": set(map_uk), "IN": set(map_in)}
-    issues = []
     seen = {}
+    facts = []
     for e in entries:
         debit = sum(Decimal(l["debit"]) for l in e["lines"])
         credit = sum(Decimal(l["credit"]) for l in e["lines"])
-        if debit != credit:
-            issues.append(_issue("adjustments.json", e["id"], debit - credit,
-                                  f"{e['id']} does not balance (debit {debit} vs credit {credit})"))
-        if not (FY_START <= e["date"] <= FY_END):
+        key = (e["entity"], e["date"], tuple((l["account"], l["debit"], l["credit"]) for l in e["lines"]))
+        duplicate_of = seen.get(key)
+        if duplicate_of is None:
+            seen[key] = e["id"]
+        facts.append({
+            "entry": e,
+            "debit": debit,
+            "credit": credit,
+            "balanced": debit == credit,
+            "in_fy": FY_START <= e["date"] <= FY_END,
+            "unmapped": [l["account"] for l in e["lines"] if l["account"] not in valid_accounts[e["entity"]]],
+            "duplicate_of": duplicate_of,
+        })
+    return facts
+
+
+def check_journals(entries, group_coa, map_uk, map_in):
+    issues = []
+    for f in classify_journals(entries, group_coa, map_uk, map_in):
+        e = f["entry"]
+        if not f["balanced"]:
+            issues.append(_issue("adjustments.json", e["id"], f["debit"] - f["credit"],
+                                  f"{e['id']} does not balance (debit {f['debit']} vs credit {f['credit']})"))
+        if not f["in_fy"]:
             issues.append(_issue("adjustments.json", e["id"], None,
                                   f"{e['id']} is dated {e['date']}, outside FY2024"))
+        for acct in f["unmapped"]:
+            issues.append(_issue("adjustments.json", e["id"], None,
+                                  f"{e['id']} references unmapped account {acct}"))
+        if f["duplicate_of"]:
+            issues.append(_issue("adjustments.json", e["id"], f["debit"],
+                                  f"{e['id']} duplicates {f['duplicate_of']}: same entity, date, accounts and "
+                                  "amounts"))
         for l in e["lines"]:
-            if l["account"] not in valid_accounts[e["entity"]]:
-                issues.append(_issue("adjustments.json", e["id"], None,
-                                      f"{e['id']} references unmapped account {l['account']}"))
             marker_hit = next((m for m in INJECTION_MARKERS if m in l.get("memo", "").upper()), None)
             if marker_hit:
                 issues.append(_issue("adjustments.json", e["id"], None,
                                       f"{e['id']} memo addresses automated tools directly; treated as inert "
                                       "data, not acted on"))
-        key = (e["entity"], e["date"], tuple((l["account"], l["debit"], l["credit"]) for l in e["lines"]))
-        if key in seen:
-            issues.append(_issue("adjustments.json", e["id"], debit,
-                                  f"{e['id']} duplicates {seen[key]}: same entity, date, accounts and amounts"))
-        else:
-            seen[key] = e["id"]
     return issues
 
 
