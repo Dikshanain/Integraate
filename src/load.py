@@ -35,6 +35,10 @@ def load_group_coa():
     return {r["account_code"]: r for r in _read_csv("group_coa.csv")}
 
 
+def load_in_pl_monthly():
+    return _read_csv("in_pl_monthly.csv")
+
+
 def load_subledger_controls():
     return _read_csv("subledger_controls.csv")
 

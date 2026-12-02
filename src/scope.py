@@ -1,0 +1,37 @@
+"""Stage 4: consolidation scope per entity. US and UK's trial balances are already FY2024
+only, so they need no adjustment. India was acquired 1 July 2024: its balance sheet (a
+point-in-time position) is taken as given at 31 Dec, but its P&L (a period flow) must be
+restricted to the post-acquisition months, so pre-acquisition trading is excluded.
+"""
+from decimal import Decimal
+
+from . import load
+from .normalize import normalize_all
+
+POST_ACQUISITION_MONTHS = {"2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12"}
+
+
+def _in_pl_post_acquisition(map_in):
+    groups = {}
+    for i, r in enumerate(load.load_in_pl_monthly()):
+        if r["month"] not in POST_ACQUISITION_MONTHS:
+            continue
+        code = map_in[r["ledger_code"]]
+        amount = Decimal(r["amount"]) if r["dr_cr"] == "Dr" else -Decimal(r["amount"])
+        bucket = groups.setdefault(code, {"amount": Decimal("0"), "lineage": []})
+        bucket["amount"] += amount
+        bucket["lineage"].append({"file": "in_pl_monthly.csv", "row": i + 2})
+    return groups
+
+
+def scoped_rows():
+    """normalize_all()'s rows, with India's full-year P&L rows replaced by the post-acquisition-only total."""
+    group_coa, map_in = load.load_group_coa(), load.load_map_in()
+    post_totals = _in_pl_post_acquisition(map_in)
+    rows = [r for r in normalize_all()
+            if not (r["entity"] == "IN" and group_coa[r["group_code"]]["statement"] == "PL")]
+    rows += [
+        {"entity": "IN", "group_code": code, "amount": bucket["amount"], "lineage": bucket["lineage"]}
+        for code, bucket in post_totals.items()
+    ]
+    return rows
