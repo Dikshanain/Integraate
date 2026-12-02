@@ -11,6 +11,10 @@ def _read_csv(name):
         return list(csv.DictReader(f))
 
 
+def load_entities():
+    return _read_csv("entities.csv")
+
+
 def load_tb_us():
     return _read_csv("tb_us.csv")
 
