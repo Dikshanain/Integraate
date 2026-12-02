@@ -29,3 +29,14 @@
    Applying the closing rate uniformly to all non-P&L accounts avoids guessing a category the
    policy left undefined, and the real equity roll-forward (opening balance + this year's
    translated profit) happens from given data at the aggregation stage, not from this rate.
+
+5. **Intercompany difference split: book the in-transit invoice first, then let only the P&L
+   side carry an FX residual.** After booking UK's missing December invoice at closing rate
+   (policy §5), the balance-sheet receivable/payable cancel exactly - both are now
+   consistently at closing rate, so the volume gap is fully resolved by that one booking. The
+   income/expense elimination still leaves a residual, because US's income was translated at
+   the group's average rate while UK's expense keeps each invoice's own historical booking
+   rate - a genuine, policy-directed difference (§5: "remaining exchange difference... goes
+   to 7300"), not something to force to zero. `intercompany_difference` is reported as two
+   figures (the in-transit amount, and the P&L FX residual) rather than one netted number,
+   since they have different causes and only one of them is an error being corrected.

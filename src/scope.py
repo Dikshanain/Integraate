@@ -12,6 +12,8 @@ POST_ACQUISITION_MONTHS = {"2024-07", "2024-08", "2024-09", "2024-10", "2024-11"
 
 
 def _in_pl_post_acquisition(map_in):
+    # Sum each group account's Jul-Dec monthly rows, keeping every contributing row as lineage
+    # (several monthly rows can roll up into one group-level total).
     groups = {}
     for i, r in enumerate(load.load_in_pl_monthly()):
         if r["month"] not in POST_ACQUISITION_MONTHS:
@@ -28,6 +30,8 @@ def scoped_rows():
     """normalize_all()'s rows, with India's full-year P&L rows replaced by the post-acquisition-only total."""
     group_coa, map_in = load.load_group_coa(), load.load_map_in()
     post_totals = _in_pl_post_acquisition(map_in)
+    # Drop India's full-year P&L rows (they include pre-acquisition trading); its balance-sheet
+    # rows pass through untouched since a closing position needs no period restriction.
     rows = [r for r in normalize_all()
             if not (r["entity"] == "IN" and group_coa[r["group_code"]]["statement"] == "PL")]
     rows += [

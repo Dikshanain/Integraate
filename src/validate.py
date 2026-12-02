@@ -36,6 +36,9 @@ def _issue(file, line, amount, description):
 
 
 def _tb_amounts(entity, tb_us, tb_uk, tb_in):
+    # Each entity's raw export shape is different; normalize all three to the same signed
+    # convention (positive = debit-side) so callers can compare them without caring which
+    # entity a balance came from.
     if entity == "US":
         return {r["account_code"]: Decimal(r["debit"]) - Decimal(r["credit"]) for r in tb_us}
     if entity == "UK":
@@ -71,6 +74,8 @@ def classify_journals(entries, group_coa, map_uk, map_in):
     for e in entries:
         debit = sum(Decimal(l["debit"]) for l in e["lines"])
         credit = sum(Decimal(l["credit"]) for l in e["lines"])
+        # Two entries are the same transaction entered twice if they share entity, date, and
+        # every line's account/debit/credit - the first one seen wins, later ones are flagged.
         key = (e["entity"], e["date"], tuple((l["account"], l["debit"], l["credit"]) for l in e["lines"]))
         duplicate_of = seen.get(key)
         if duplicate_of is None:
@@ -122,7 +127,7 @@ def check_subledger_controls(controls, tb_us, tb_uk, tb_in):
     issues = []
     for row in controls:
         entity = row["entity_id"]
-        kind = "AR" if "receivable" in row["ledger"].lower() else "AP"
+        kind = "AR" if "receivable" in row["ledger"].lower() else "AP"  # the file only has these two ledgers
         code = CONTROL_ACCOUNTS[entity][kind]
         diff = abs(tb[entity][code]) - Decimal(row["control_total"])
         if diff != 0:
