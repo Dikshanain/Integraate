@@ -114,7 +114,7 @@ Three independent layers, each catching a different class of error:
    reconciling Stage 1's flagged facts with what later stages actually did with each one
    (posted/rejected/held), so the output always says what the system *did*, not just what it
    *noticed*.
-3. **The test suite (81 tests, one module per pipeline stage)**: every test recomputes its
+3. **The test suite (91 tests, one module per pipeline stage)**: every test recomputes its
    expected value independently - by hand with `Decimal` arithmetic, or via already-tested
    lower-level functions - rather than asserting against the code's own output. This is what
    actually caught the three real bugs documented in VALIDATION.md, two of them via an

@@ -16,7 +16,7 @@
   documented as a tautology, not an independent check (see DECISIONS.md #9) - it only confirms
   the construction hasn't been broken by a later code change, not that upstream figures are
   correct.
-- **Every pipeline stage has its own test module** (81 tests total, `python -m pytest`), and
+- **Every pipeline stage has its own test module** (91 tests total, `python -m pytest`), and
   every test recomputes its expected value independently rather than asserting against the
   code's own output - either by hand-deriving it with `Decimal` arithmetic in the test itself
   (e.g. `test_india_profit_nci_share` recomputes India's post-acquisition profit from the raw
