@@ -118,6 +118,22 @@
    happens to transfer. No credits purchased for any candidate - every one tested is
    `:free`-suffixed.
 
+   **Round 4 - cross-provider sanity check (switching `.env` to OpenAI's `gpt-4o-mini`, no code
+   change, confirming DECISIONS.md #7's own claim that providers are config-swappable).** Ran
+   the identical pipeline against the same input bundle under both providers. Every figure and
+   every structural fact in `issues.json` was byte-identical across both runs, confirming the
+   AI narration layer has no way to affect a real number. `gpt-4o-mini` was ~6x faster (paid,
+   dedicated capacity vs. the free tier's shared, rate-limited one) but hallucinated: 7 of its
+   row explanations (`tb:1250`, `tb:1600`, `tb:1610`, `tb:2150`, `tb:4200`, `tb:6300`,
+   `elim:15`) claimed "this entry has no source rows of its own" despite being given real,
+   non-empty `lineage` in that exact call - a direct contradiction of the facts it was handed,
+   not a plausible restatement of them. `nemotron-3.5-lightning:free` made no such claim across
+   either of its own two independent runs; it correctly reserved that phrasing for the 4 rows
+   that genuinely have empty lineage. The advisory-only architecture contained this as designed
+   - no real figure was ever at risk, since the model never computes anything - but it's a
+   concrete demonstration that a faster, better-known paid model isn't automatically more
+   trustworthy at this specific grounding task than the free one actually benchmarked for it.
+
 8. **Acquisition accounting and equity roll-forward are posted into the TB as real,
    lineage-carrying entries, not left as an invisible side-calculation in aggregate.py.**
    Found on review: `consolidated_tb.csv` was summing each entity's own raw local equity
