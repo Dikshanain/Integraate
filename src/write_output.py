@@ -8,11 +8,9 @@ from pathlib import Path
 
 from . import load
 from .aggregate import aggregate
-from .eliminate import eliminate_intercompany
 from .finalize import control_figures, finalize_issues
 from .llm import narrate_issues
 from .statements import balance_sheet, changes_in_equity, profit_and_loss
-from .translate import translate_all
 
 OUTPUT = Path(__file__).resolve().parent.parent / "output"
 
@@ -37,13 +35,20 @@ def _refs(lineage):
     return "; ".join(f"{r['file']}:{r['row']}" for r in lineage)
 
 
+# These two codes show their opening balance, not closing - this year's movement already
+# appears in the TB's own P&L rows (see DECISIONS.md #8), so it isn't shown a second time here.
+OPENING_BALANCE_CODES = {"3100", "3200"}
+
+
 def write_consolidated_tb(tb, group_coa):
     with open(OUTPUT / "consolidated_tb.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["group_code", "account_name", "amount_gbp", "source_rows"])
         for code, bucket in sorted(tb.items()):
-            w.writerow([code, group_coa[code]["account_name"],
-                        bucket["amount"].quantize(Decimal("0.01")) + 0, _refs(bucket["lineage"])])
+            name = group_coa[code]["account_name"]
+            if code in OPENING_BALANCE_CODES:
+                name += " (opening balance - this year's movement is in the P&L rows, not yet closed in)"
+            w.writerow([code, name, bucket["amount"].quantize(Decimal("0.01")) + 0, _refs(bucket["lineage"])])
 
 
 def write_eliminations(rows):
@@ -59,13 +64,11 @@ def run():
     OUTPUT.mkdir(exist_ok=True)
     group_coa = load.load_group_coa()
     result = aggregate()
-    translated_rows, _ = translate_all()
-    eliminated_rows, _ = eliminate_intercompany(translated_rows, load.load_fx_rates())
     issues = finalize_issues()
     narrate_issues(issues)  # advisory only, logged to /transcripts - never changes issues.json
 
     write_consolidated_tb(result["tb"], group_coa)
-    write_eliminations(eliminated_rows)
+    write_eliminations(result["rows"])
     _write_json("balance_sheet.json", balance_sheet())
     _write_json("profit_and_loss.json", profit_and_loss())
     _write_json("changes_in_equity.json", changes_in_equity())

@@ -98,3 +98,10 @@ def test_retained_earnings_posted_in_tb_is_opening_only_not_closing(result):
 
 def test_share_capital_posted_in_tb_matches_closing_since_no_capital_was_issued(result):
     assert abs(-result["tb"]["3100"]["amount"] - result["share_capital_closing"]) < Decimal("1e-6")
+
+
+def test_rows_exposes_every_elim_entry_for_eliminations_csv(result):
+    elim_codes = {r["group_code"] for r in result["rows"] if r["entity"] == "ELIM"}
+    assert {"1250", "2150", "4200", "6300", "7300"} <= elim_codes  # intercompany (Stage 7)
+    assert {"1600", "1610", "1700", "3100", "3200", "3300", "3400"} <= elim_codes  # acquisition (Stage 8)
+    assert consolidated_tb(result["rows"]) == result["tb"]  # the single source of truth for both outputs

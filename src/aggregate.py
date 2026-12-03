@@ -94,6 +94,7 @@ def aggregate():
 
     return {
         "tb": final_tb,
+        "rows": rows + posted,
         "group_revenue": -sum(b["amount"] for code, b in tb.items() if group_coa[code]["account_type"] == "Revenue"),
         "group_profit": group_profit,
         "profit_owners": profit_owners,
