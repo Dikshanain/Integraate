@@ -3,6 +3,8 @@ rounded to 2dp only here - every earlier stage keeps full Decimal precision.
 """
 import csv
 import json
+import logging
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from .llm import narrate_issues, narrate_rows
 from .statements import balance_sheet, changes_in_equity, profit_and_loss
 
 OUTPUT = Path(__file__).resolve().parent.parent / "output"
+LOGS = Path(__file__).resolve().parent.parent / "logs"
 AI_UNAVAILABLE = "AI explanation unavailable"
 
 # These two codes show their opening balance, not closing - this year's movement already
@@ -99,34 +102,61 @@ def write_eliminations(elim_rows, explanations):
                         explanations.get(f"elim:{idx}", AI_UNAVAILABLE)])
 
 
+def _run_logger():
+    LOGS.mkdir(exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    logger = logging.getLogger(f"pipeline.{stamp}")
+    logger.setLevel(logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(message)s")
+    file_handler = logging.FileHandler(LOGS / f"run_{stamp}.log", encoding="utf-8")
+    file_handler.setFormatter(fmt)
+    logger.addHandler(file_handler)
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(fmt)
+    logger.addHandler(console_handler)
+    return logger
+
+
 def run(on_progress=lambda label: None):
     """on_progress is called with a short label after each real checkpoint below - used by the
-    UI (frontend/server.py) to show live progress. The CLI (main.py) ignores it.
+    UI (frontend/server.py) to show live progress; the CLI (main.py) ignores it. Every checkpoint
+    (and any failure) is also written to its own timestamped file in /logs, for both callers.
     """
-    OUTPUT.mkdir(exist_ok=True)
-    group_coa = load.load_group_coa()
-    result = aggregate()
-    on_progress("Consolidated trial balance built")
-    bs, pl, coe = balance_sheet(), profit_and_loss(), changes_in_equity()
-    on_progress("Financial statements assembled")
-    issues = finalize_issues()
-    on_progress("Issues validated and finalized")
+    logger = _run_logger()
 
-    issue_notes = narrate_issues(_issues_payload(issues))
-    for idx, issue in enumerate(issues):
-        issue["ai_note"] = issue_notes.get(f"issue:{idx}", AI_UNAVAILABLE)
-    on_progress("Issue narration complete")
+    def progress(label):
+        logger.info("PASS: %s", label)
+        on_progress(label)
 
-    elim_rows = [r for r in result["rows"] if r["entity"] == "ELIM"]
-    explanations = narrate_rows(_rows_payload(result["tb"], group_coa, elim_rows, issues))
-    on_progress("Row-level AI explanations generated")
+    try:
+        OUTPUT.mkdir(exist_ok=True)
+        group_coa = load.load_group_coa()
+        result = aggregate()
+        progress("Consolidated trial balance built")
+        bs, pl, coe = balance_sheet(), profit_and_loss(), changes_in_equity()
+        progress("Financial statements assembled")
+        issues = finalize_issues()
+        progress("Issues validated and finalized")
 
-    write_consolidated_tb(result["tb"], group_coa, explanations)
-    write_eliminations(elim_rows, explanations)
-    _write_json("balance_sheet.json", bs)
-    _write_json("profit_and_loss.json", pl)
-    _write_json("changes_in_equity.json", coe)
-    _write_json("issues.json", issues)
-    _write_json("control_figures_dn.json", control_figures(result))
-    on_progress("Output files written")
+        issue_notes = narrate_issues(_issues_payload(issues))
+        for idx, issue in enumerate(issues):
+            issue["ai_note"] = issue_notes.get(f"issue:{idx}", AI_UNAVAILABLE)
+        progress("Issue narration complete")
+
+        elim_rows = [r for r in result["rows"] if r["entity"] == "ELIM"]
+        explanations = narrate_rows(_rows_payload(result["tb"], group_coa, elim_rows, issues))
+        progress("Row-level AI explanations generated")
+
+        write_consolidated_tb(result["tb"], group_coa, explanations)
+        write_eliminations(elim_rows, explanations)
+        _write_json("balance_sheet.json", bs)
+        _write_json("profit_and_loss.json", pl)
+        _write_json("changes_in_equity.json", coe)
+        _write_json("issues.json", issues)
+        _write_json("control_figures_dn.json", control_figures(result))
+        progress("Output files written")
+    except Exception as e:
+        logger.error("FAILED: %s", e)
+        raise
+
     print(f"Wrote all required outputs to {OUTPUT}")

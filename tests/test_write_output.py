@@ -17,6 +17,7 @@ def run_pipeline(tmp_path_factory):
     write_output.narrate_issues = lambda payload: {}
     write_output.narrate_rows = lambda payload: {}
     write_output.OUTPUT = tmp_path_factory.mktemp("output")
+    write_output.LOGS = tmp_path_factory.mktemp("logs")
     write_output.run()
     yield
     write_output.narrate_issues = original_narrate
@@ -31,6 +32,26 @@ def _read_csv(name):
 def _read_json(name):
     with open(write_output.OUTPUT / name, encoding="utf-8") as f:
         return json.load(f)
+
+
+def test_every_pipeline_stage_is_logged_as_passed():
+    log_files = list(write_output.LOGS.glob("run_*.log"))
+    assert len(log_files) == 1
+    text = log_files[0].read_text(encoding="utf-8")
+    for label in ("Consolidated trial balance built", "Financial statements assembled",
+                  "Issues validated and finalized", "Issue narration complete",
+                  "Row-level AI explanations generated", "Output files written"):
+        assert f"PASS: {label}" in text
+
+
+def test_a_failed_stage_is_logged_before_the_exception_propagates(tmp_path, monkeypatch):
+    write_output.LOGS = tmp_path
+    monkeypatch.setattr(write_output, "aggregate", lambda: (_ for _ in ()).throw(ValueError("boom")))
+    with pytest.raises(ValueError):
+        write_output.run()
+    log_files = list(tmp_path.glob("run_*.log"))
+    assert len(log_files) == 1
+    assert "FAILED: boom" in log_files[0].read_text(encoding="utf-8")
 
 
 def test_every_required_file_was_written():

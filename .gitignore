@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .env
 /output/
+/logs/
 /frontend/uploads/
 .pytest_cache/
 .claude/
