@@ -122,9 +122,11 @@
    change, confirming DECISIONS.md #7's own claim that providers are config-swappable).** Ran
    the identical pipeline against the same input bundle under both providers. Every figure and
    every structural fact in `issues.json` was byte-identical across both runs, confirming the
-   AI narration layer has no way to affect a real number. `gpt-4o-mini` was ~6x faster (paid,
-   dedicated capacity vs. the free tier's shared, rate-limited one) but hallucinated: 7 of its
-   row explanations (`tb:1250`, `tb:1600`, `tb:1610`, `tb:2150`, `tb:4200`, `tb:6300`,
+   AI narration layer has no way to affect a real number. `gpt-4o-mini` took ~30s for both
+   narration calls combined; `nemotron-3.5-lightning:free` took ~4.5 min for the same two calls
+   (measured from `/logs`, both runs against the identical input) - roughly 9x slower on the
+   free, shared-capacity tier vs. OpenAI's paid, dedicated one. But `gpt-4o-mini` hallucinated:
+   7 of its row explanations (`tb:1250`, `tb:1600`, `tb:1610`, `tb:2150`, `tb:4200`, `tb:6300`,
    `elim:15`) claimed "this entry has no source rows of its own" despite being given real,
    non-empty `lineage` in that exact call - a direct contradiction of the facts it was handed,
    not a plausible restatement of them. `nemotron-3.5-lightning:free` made no such claim across
