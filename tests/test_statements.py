@@ -19,9 +19,9 @@ def test_balance_sheet_balances(result):
     assert bs["total_assets"] == pytest.approx(bs["total_liabilities"] + bs["total_equity"])
 
 
-def test_balance_sheet_excludes_investment_in_subsidiary_but_includes_goodwill(result):
+def test_balance_sheet_shows_investment_in_subsidiary_eliminated_to_zero(result):
     bs = balance_sheet()
-    assert "1600" not in bs["assets"] and "1610" not in bs["assets"]
+    assert bs["assets"]["1600"] == pytest.approx(0) and bs["assets"]["1610"] == pytest.approx(0)
     assert bs["assets"]["1700"] == pytest.approx(float(result["goodwill_closing"]))
 
 

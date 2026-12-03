@@ -4,7 +4,7 @@ import pytest
 
 from src.aggregate import aggregate
 from src.finalize import (control_figures, finalize_issues, journal_counts,
-                           recheck_balance_sheet_balances, recheck_goodwill)
+                           recheck_balance_sheet_construction, recheck_goodwill)
 
 
 @pytest.fixture(scope="module")
@@ -16,8 +16,9 @@ def test_recheck_goodwill_agrees_with_stage_6(result):
     assert recheck_goodwill(result)
 
 
-def test_recheck_balance_sheet_balances(result):
-    assert recheck_balance_sheet_balances(result)
+def test_recheck_balance_sheet_construction_holds(result):
+    """Not proof of correctness - this is a tautology by definition (see finalize.py docstring)."""
+    assert recheck_balance_sheet_construction(result)
 
 
 def test_finalize_issues_fills_in_what_stage_3_actually_did():

@@ -76,3 +76,50 @@
    Chose nemotron for being the only candidate that was both available and accurate, for
    reasons grounded in its own published specs, not chance. No credits purchased - all three
    are `:free`-suffixed.
+
+8. **Acquisition accounting and equity roll-forward are posted into the TB as real,
+   lineage-carrying entries, not left as an invisible side-calculation in aggregate.py.**
+   Found on review: `consolidated_tb.csv` was summing each entity's own raw local equity
+   together (meaningless at group level, and it dragged in India's pre-acquisition reserves),
+   while goodwill, NCI and the translation reserve never appeared in it at all - so it
+   disagreed with `balance_sheet.json` on five line items, defeating the point of a TB with
+   source rows. Fixed by reversing each entity's local `3100`/`3200` and both investment
+   accounts (`1600`, `1610`) to zero, then posting goodwill and NCI-at-acquisition (from
+   `acquisition_note.md` - India only), the group's real opening equity
+   (`prior_year_group.csv`), NCI's profit share, and the translation reserve movement, each as
+   its own entry with real lineage. None of this changes any previously-reported figure
+   (verified algebraically and by rerunning the full suite): it's a presentation fix, not a
+   recalculation.
+   One trap avoided deliberately: UK's investment account could have been eliminated directly
+   against UK's *current* local equity, but that equity includes 8 years of real
+   post-acquisition profit (UK was acquired in 2016, no acquisition note exists for it - only
+   India's). Netting the two would have silently swept that real profit into the translation
+   reserve plug, overstating it while understating retained earnings - the balance sheet would
+   still have balanced while misrepresenting its own composition. Instead, the investment and
+   local equity are reversed to zero as *separate* entries (never netted against each other),
+   and retained earnings is rebuilt purely from `prior_year_group.csv`'s opening balance plus
+   this year's profit (which was never touched, since it lives in its own revenue/expense
+   rows). Reconciliation proves it: TB opening RE (£12,604,747.93) + profit_owners
+   (£2,771,922.89) = £15,376,670.82, exactly `balance_sheet.json`'s retained earnings, and
+   `translation_reserve_movement` is bit-for-bit unchanged from before this fix (£43,996.01).
+   UK's own historical goodwill remains genuinely undeterminable from the inputs given (no
+   2016 acquisition documentation) - rather than invent a figure or silently fold it into the
+   plug unremarked, this is now disclosed as its own `issues.json` entry.
+   Note on presentation: `3100` (share capital) and `3200` (retained earnings) show their
+   *opening* balance in the TB, not closing - this year's movement is already independently
+   visible via the TB's own P&L rows, so showing it twice would be redundant. `3300` and
+   `3400` show their full *closing* balance instead, because their movements (the translation
+   reserve plug, NCI's acquisition + profit share) aren't independently visible anywhere else
+   in the TB - there'd be no way for a reader to reconstruct them otherwise.
+
+9. **The balance-sheet "independent recheck" is relabeled as a tautology check, not an
+   independent one.** Found on review: `recheck_balance_sheet_balances` (now
+   `recheck_balance_sheet_construction`) tested `total_assets - total_liabilities -
+   total_equity ≈ 0`, but `translation_reserve_closing` is defined as exactly that difference -
+   so the check is guaranteed to pass by algebra regardless of whether goodwill or NCI were
+   computed correctly upstream. A genuinely independent recompute of the translation reserve
+   isn't possible from the given inputs (it would need each entity's own prior-year standalone
+   balance sheet; only the group's combined opening position is given). Rather than present a
+   tautology as verification, it's now documented and named as a construction sanity check
+   only - `recheck_goodwill` (a different order of operations) remains the one genuine
+   independent check.

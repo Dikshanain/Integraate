@@ -3,10 +3,12 @@ prior_year_group.csv, and solve for the translation reserve movement.
 
 Group equity comes from the roll-forward (opening + this year's profit + NCI), not from
 summing each entity's own local equity lines - those, and the "investment in subsidiary"
-accounts, only make sense at entity level and are excluded from the group view. Goodwill and
-NCI are computed properly (policy §4); the translation reserve is the plug that makes the
-balance sheet balance, absorbing every other FX effect (rate mismatches, acquisition-date
-measurement differences) without having to decompose and re-derive each one by hand.
+accounts, only make sense at entity level. Goodwill and NCI are computed properly (policy
+§4); the translation reserve is the plug that makes the balance sheet balance, absorbing
+every other FX effect (rate mismatches, acquisition-date measurement differences, and UK's
+undeterminable 2016 goodwill - see DECISIONS.md) without having to decompose each by hand.
+Every one of these figures is posted back into the TB as a real, lineage-carrying entry (not
+left as an invisible side-calculation), so consolidated_tb.csv ties to balance_sheet.json.
 """
 from decimal import Decimal
 
@@ -15,9 +17,9 @@ from .acquisition import acquisition_accounting
 from .eliminate import eliminate_intercompany
 from .translate import translate_all
 
-# Investments in subsidiaries and each entity's own share capital/retained earnings aren't
-# group-level figures - excluded from totals; group equity comes from the roll-forward instead.
 INVESTMENT_IN_SUBSIDIARY_CODES = {"1600", "1610"}
+NCI_POLICY_LINEAGE = [{"file": "group_policies.md", "row": "§4 NCI share of post-acquisition profit"}]
+PLUG_LINEAGE = [{"file": "group_policies.md", "row": "§2-3 BS/PL translation rate difference"}]
 
 
 def consolidated_tb(rows):
@@ -28,6 +30,32 @@ def consolidated_tb(rows):
         bucket["amount"] += r["amount"]
         bucket["lineage"] += r["lineage"]
     return totals
+
+
+def acquisition_and_equity_entries(tb, acq, opening, profit_nci, translation_reserve_closing):
+    """Reverse each entity's own raw local equity and both investment-in-subsidiary accounts
+    (zeroed out, never netted against each other - netting UK's investment against UK's
+    current equity would wrongly sweep its 8 years of real post-acquisition profit into the
+    plug below), then post goodwill/NCI from India's real acquisition data, the group's real
+    opening equity, NCI's profit share, and the translation reserve movement. This year's
+    profit is never touched here - it stays in its own revenue/expense rows and reconciles to
+    the closing retained earnings in balance_sheet.json by addition, not by direct equality.
+    """
+    # Lineage is left empty on these reversals - they cancel the original rows already in the
+    # TB, so the trace to source data is still exactly those rows, not a duplicate citation.
+    entries = [{"entity": "ELIM", "group_code": code, "amount": -tb[code]["amount"], "lineage": []}
+               for code in ("1600", "1610", "3100", "3200") if code in tb]
+    entries += [
+        {"entity": "ELIM", "group_code": "1700", "amount": acq["goodwill_at_acquisition"], "lineage": acq["lineage"]},
+        {"entity": "ELIM", "group_code": "3400", "amount": -acq["nci_at_acquisition"], "lineage": acq["lineage"]},
+        {"entity": "ELIM", "group_code": "3400", "amount": -profit_nci, "lineage": NCI_POLICY_LINEAGE},
+    ]
+    entries += [{"entity": "ELIM", "group_code": code, "amount": -opening[code],
+                 "lineage": [{"file": "prior_year_group.csv", "row": code}]}
+                for code in ("3100", "3200", "3300", "3400")]
+    movement = translation_reserve_closing - opening["3300"]
+    entries.append({"entity": "ELIM", "group_code": "3300", "amount": -movement, "lineage": PLUG_LINEAGE})
+    return entries
 
 
 def aggregate():
@@ -61,8 +89,11 @@ def aggregate():
                                     - share_capital - retained_earnings_before_cta - nci_closing)
     total_equity = share_capital + retained_earnings_before_cta + nci_closing + translation_reserve_closing
 
+    posted = acquisition_and_equity_entries(tb, acq, opening, profit_nci, translation_reserve_closing)
+    final_tb = consolidated_tb(rows + posted)
+
     return {
-        "tb": tb,
+        "tb": final_tb,
         "group_revenue": -sum(b["amount"] for code, b in tb.items() if group_coa[code]["account_type"] == "Revenue"),
         "group_profit": group_profit,
         "profit_owners": profit_owners,

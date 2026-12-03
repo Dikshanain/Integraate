@@ -3,12 +3,12 @@ from the consolidated TB (Stage 8), using group_coa.csv's account_type tags. Amo
 flipped from the internal signed-debit convention to natural positive magnitudes.
 """
 from . import load
-from .aggregate import aggregate, INVESTMENT_IN_SUBSIDIARY_CODES
+from .aggregate import aggregate
 
 
-def _lines(tb, group_coa, account_type, sign=1, exclude=frozenset()):
+def _lines(tb, group_coa, account_type, sign=1):
     return {code: float(sign * b["amount"]) for code, b in tb.items()
-            if group_coa[code]["account_type"] == account_type and code not in exclude}
+            if group_coa[code]["account_type"] == account_type}
 
 
 def _equity(r):
@@ -23,10 +23,8 @@ def _equity(r):
 def balance_sheet():
     r = aggregate()
     group_coa = load.load_group_coa()
-    assets = _lines(r["tb"], group_coa, "Asset", exclude=INVESTMENT_IN_SUBSIDIARY_CODES)
-    assets["1700"] = float(r["goodwill_closing"])  # not in the TB; computed in Stage 6
     return {
-        "assets": assets,
+        "assets": _lines(r["tb"], group_coa, "Asset"),
         "liabilities": _lines(r["tb"], group_coa, "Liability", sign=-1),
         "equity": _equity(r),
         "total_assets": float(r["total_assets"]),

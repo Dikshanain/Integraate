@@ -64,3 +64,37 @@ def test_balance_sheet_balances_by_construction(result):
 
 def test_group_revenue_is_positive(result):
     assert result["group_revenue"] > 0
+
+
+def test_investments_in_subsidiaries_are_eliminated_to_zero_in_the_tb(result):
+    assert abs(result["tb"]["1600"]["amount"]) < Decimal("1e-6")
+    assert abs(result["tb"]["1610"]["amount"]) < Decimal("1e-6")
+
+
+def test_goodwill_is_posted_into_the_tb_not_just_the_result_dict(result):
+    assert result["tb"]["1700"]["amount"] == result["goodwill_closing"]
+    assert result["tb"]["1700"]["lineage"] == acquisition_accounting()["lineage"]
+
+
+def test_nci_posted_in_tb_is_the_full_closing_balance(result):
+    # Unlike retained earnings (below), NCI's movement isn't independently visible elsewhere
+    # in the TB, so the full closing figure is posted directly rather than just the opening.
+    assert abs(-result["tb"]["3400"]["amount"] - result["nci_closing"]) < Decimal("1e-6")
+
+
+def test_translation_reserve_posted_in_tb_is_the_full_closing_balance(result):
+    assert abs(-result["tb"]["3300"]["amount"] - result["translation_reserve_closing"]) < Decimal("1e-6")
+
+
+def test_retained_earnings_posted_in_tb_is_opening_only_not_closing(result):
+    # This year's profit is never swept into 3100/3200/3300/3400 - it stays visible in its own
+    # revenue/expense rows, so a reader can reconcile opening + visible P&L to the closing
+    # balance sheet figure themselves, instead of it being silently folded into the plug.
+    opening_re = result["opening_equity"]["3200"]
+    assert abs(-result["tb"]["3200"]["amount"] - opening_re) < Decimal("1e-6")
+    reconciled = -result["tb"]["3200"]["amount"] + result["profit_owners"]
+    assert abs(reconciled - result["retained_earnings_closing"]) < Decimal("1e-6")
+
+
+def test_share_capital_posted_in_tb_matches_closing_since_no_capital_was_issued(result):
+    assert abs(-result["tb"]["3100"]["amount"] - result["share_capital_closing"]) < Decimal("1e-6")

@@ -1,6 +1,10 @@
 """Stage 10: validate & recompute independently, then finalize issues.json and the
-control_figures. Two cross-checks below exist purely to catch arithmetic bugs before output:
-goodwill re-derived in a different order of operations, and the balance sheet re-summed.
+control_figures. Only `recheck_goodwill` is a genuine independent check (a different order of
+operations that could catch a real arithmetic bug); `recheck_balance_sheet_construction` is a
+tautology, not a check - `translation_reserve_closing` in aggregate.py is defined as exactly
+`assets - liabilities - equity`, so this is guaranteed to hold by algebra regardless of whether
+upstream figures (goodwill, NCI) are right. Kept only as a sanity check that the construction
+itself hasn't been broken by a code change, not as evidence the numbers are correct.
 """
 from decimal import Decimal
 
@@ -22,7 +26,8 @@ def recheck_goodwill(result):
     return abs(alt - result["goodwill_closing"]) < TOLERANCE
 
 
-def recheck_balance_sheet_balances(result):
+def recheck_balance_sheet_construction(result):
+    """Tautological by definition (see module docstring) - not proof the numbers are correct."""
     return abs(result["total_assets"] - result["total_liabilities"] - result["total_equity"]) < TOLERANCE
 
 
@@ -45,6 +50,15 @@ def finalize_issues():
     notes = translate_all()[1]
     issues += [{"file": "tb_uk.csv", "line": None, "amount": None, "description": n, "action": "assumed"}
                for n in notes]
+    issues.append({
+        "file": "acquisition_note.md", "line": None, "amount": None,
+        "description": "UK's goodwill and at-acquisition equity split cannot be determined: "
+                        "acquisition_note.md covers only India's 2024 acquisition, not UK's 2016 purchase. "
+                        "UK's investment account and local equity are eliminated to zero without recognizing "
+                        "a UK goodwill figure; any resulting difference is carried in the translation reserve "
+                        "alongside genuine FX effects, not reported as goodwill.",
+        "action": "assumed",
+    })
     return issues
 
 
