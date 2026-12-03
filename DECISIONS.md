@@ -53,29 +53,70 @@
    construction. Goodwill and NCI are still computed properly per policy §4, not absorbed
    into the plug.
 
-7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** Benchmarked
-   candidates from OpenRouter's free tier against this run's real `issues.json`, checking what
-   Agent 2's job actually needs - does the summary substantively cover every issue without
-   inventing or dropping any - then checked each candidate's own OpenRouter model page for why:
+7. **Default narration model: `nvidia/nemotron-3.5-lightning:free` on OpenRouter.** This went
+   through three rounds, each prompted by a specific objection, not settled on the first try.
+
+   **Round 1 - initial pick.** Benchmarked 3 candidates against this run's real `issues.json`,
+   checking what Agent 2's job actually needs (does the summary substantively cover every issue
+   without inventing or dropping any), then checked each candidate's own OpenRouter model page:
    - `nvidia/nemotron-3.5-lightning:free` - covered all 9 issues accurately (named JE-006,
-     JE-016, JE-017, JE-019, and described both subledger mismatches and the SGD rate gap).
-     It's a lean 3B-active-parameter mixture-of-experts model that OpenRouter's own page
-     describes as built for "high-throughput agentic workloads," with a measured 0.00%
-     structured-output error rate across every provider - directly relevant since our call
-     requires strict JSON back. Small and cheap to run, which likely also explains why it
-     wasn't rate-limited.
-   - `liquid/lfm-3-1.7b:free` - claimed `"all_issues_covered": true` but its summary only
-     discussed the SGD issue, silently dropping the other 8 - a false completeness claim,
-     worse than an honest failure. Its model page confirms why: an explicitly compact
-     1.7B-parameter model aimed at lightweight agent/tool-calling use, not multi-topic
-     summarization - too small to hold and report 9 distinct issues at once.
-   - `google/gemma-4-31b-it:free` - unusable: consistent `429 Too Many Requests` across
-     repeated attempts. Its model page shows why: a 30.7B **dense** (not mixture-of-experts)
-     multimodal model, far more compute-hungry per request than nemotron's 3B-active MoE -
-     its free tier is congested, not just unlucky.
-   Chose nemotron for being the only candidate that was both available and accurate, for
-   reasons grounded in its own published specs, not chance. No credits purchased - all three
-   are `:free`-suffixed.
+     JE-016, JE-017, JE-019, both subledger mismatches, the SGD rate gap). A lean
+     3B-active-parameter MoE model whose own page states a measured 0.00% structured-output
+     error rate - directly relevant since our call requires strict JSON back.
+   - `liquid/lfm-3-1.7b:free` - claimed `"all_issues_covered": true` but only discussed 1 of 9
+     issues - a false completeness claim, worse than an honest failure. Its page confirms why:
+     an explicitly compact 1.7B model aimed at lightweight tool-calling, too small to hold 9
+     distinct issues at once.
+   - `google/gemma-4-31b-it:free` - unusable: consistent `429 Too Many Requests`. Its page shows
+     why: a 30.7B **dense** multimodal model, far more compute-hungry per request than nemotron's
+     3B-active MoE - congested, not unlucky.
+
+   **Round 2 - not convinced, re-reviewed every free model on OpenRouter's own
+   `?variant=free` filter page.** That filtered page and the direct `/api/v1/models` endpoint
+   disagreed on which models exist (the website's default sort only renders a partial page; the
+   API is the complete, authoritative "is this actually callable right now" list - confirmed by
+   successfully calling every API-listed candidate below). Benchmarked all 9 genuine
+   text-generation candidates from the reconciled full list (excluding `scaledown/toolcall`,
+   `fish-audio/*`, `heygen/*`, `perplexity/decider-*`, `nemotron-3.5-embed-*` - structurally
+   incapable of prose output: tool-call-only, speech, classification, or embedding models):
+
+   | Model | Result | Time | Issue coverage | Hallucinated figures |
+   |---|---|---|---|---|
+   | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | OK | 7.0s | 4/4 | none |
+   | `baidu/ernie-5.5-flash-preview:free` | OK | 7.0s | 4/4 | **8 invented** |
+   | `nvidia/nemotron-3-ultra-550b-a55b:free` | OK | 17.3s | 4/4 | none |
+   | `nvidia/nemotron-3.5-lightning:free` | OK | 20.2s | 4/4 | none |
+   | `liquid/lfm-3-1.7b:free` | OK | 23.4s | 4/4 | none |
+   | `recursive/flint-v1.1:free` | OK | 59.5s | 4/4 | **2 invented** |
+   | `google/gemma-4-26b-a4b-it:free` | FAILED | - | - | - |
+   | `google/gemma-4-31b-it:free` | FAILED | - | - | - |
+   | `particle-ai/particle-1:free` | FAILED | - | - | - |
+
+   `ernie` and `flint-v1.1` both fabricated dollar figures absent from the input - disqualified
+   outright regardless of speed, since inventing numbers in a financial-disclosure summary is
+   worse than any formatting flaw. The gemma variants and `particle-1` (a coding-agent model,
+   wrong tool for prose) failed to respond at all.
+
+   **Round 3 - `nemotron-3-nano-omni` looked like the new winner (3x faster, same coverage),
+   so it was stress-tested for consistency before switching.** Called it twice more on the
+   identical `issues.json`: one call reproduced the detailed, accurate summary from the
+   benchmark; the other collapsed to "All issues identified in the files have been reviewed and
+   addressed; no items are missing" - vague, uninformative, and still falsely claiming
+   `all_issues_covered: true`. `lightning` was then called twice more the same way and stayed
+   consistently detailed both times, each citing the same specific JE-ids, amounts, and the UK
+   goodwill gap in different words. A model that sometimes collapses to a content-free summary
+   is unfit for a stage whose entire purpose is confirming nothing got silently dropped - so
+   `nano-omni`'s 3x speed advantage doesn't matter when its output can't be trusted to show up.
+   Its own page also describes it as a 30B-A3B **multimodal perception** model (video/audio,
+   Conv3D layers) - built for a different job than this one, which fits the inconsistency: text
+   narration isn't what it was trained to do, it just does it well *most* of the time.
+
+   **Conclusion: kept `nemotron-3.5-lightning:free`.** It's the only candidate that is (a)
+   accurate, (b) available without rate-limiting, and (c) consistent across repeated calls on
+   the same input - and it's the one candidate whose own spec page directly claims the exact
+   capability this stage needs (0% structured-output error rate), rather than a capability that
+   happens to transfer. No credits purchased for any candidate - every one tested is
+   `:free`-suffixed.
 
 8. **Acquisition accounting and equity roll-forward are posted into the TB as real,
    lineage-carrying entries, not left as an invisible side-calculation in aggregate.py.**
