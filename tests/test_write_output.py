@@ -14,7 +14,7 @@ def run_pipeline(tmp_path_factory):
     # Stage 11's narration calls hit a real, rate-limited network service - never exercise them
     # from the test suite, so tests stay fast, deterministic and don't burn the free-tier quota.
     original_narrate, original_narrate_rows = write_output.narrate_issues, write_output.narrate_rows
-    write_output.narrate_issues = lambda issues: None
+    write_output.narrate_issues = lambda payload: {}
     write_output.narrate_rows = lambda payload: {}
     write_output.OUTPUT = tmp_path_factory.mktemp("output")
     write_output.run()
@@ -72,10 +72,19 @@ def test_balance_sheet_json_still_balances_after_rounding():
     assert bs["total_assets"] == pytest.approx(bs["total_liabilities"] + bs["total_equity"], abs=0.02)
 
 
-def test_row_explanations_file_was_written_even_when_ai_is_unavailable():
+def test_consolidated_tb_and_eliminations_carry_an_ai_explanation_column_even_when_ai_is_unavailable():
     # The fixture stubs narrate_rows to {} (same soft-fail shape as a real unconfigured call) -
-    # the file still exists and is valid JSON either way.
-    assert _read_json("row_explanations.json") == {}
+    # every row still gets the honest fallback text, never a blank.
+    for row in _read_csv("consolidated_tb.csv"):
+        assert row["ai_explanation"] == write_output.AI_UNAVAILABLE
+    for row in _read_csv("eliminations.csv"):
+        assert row["ai_explanation"] == write_output.AI_UNAVAILABLE
+
+
+def test_issues_json_carries_an_ai_note_per_issue_even_when_ai_is_unavailable():
+    issues = _read_json("issues.json")
+    assert issues  # the fixture's real data always produces at least one issue
+    assert all(i["ai_note"] == write_output.AI_UNAVAILABLE for i in issues)
 
 
 def test_rows_payload_links_only_the_issues_tagged_for_that_exact_row():
@@ -85,7 +94,7 @@ def test_rows_payload_links_only_the_issues_tagged_for_that_exact_row():
     tb = aggregate()["tb"]
     group_coa = {code: {"account_name": "x"} for code in tb}
     issues = finalize_issues()
-    payload = {r["group_code"]: r for r in _rows_payload(tb, group_coa, issues)}
+    payload = {r["group_code"]: r for r in _rows_payload(tb, group_coa, [], issues)}
 
     je006_descriptions = {i["description"] for i in payload["2300"]["linked_issues"]}
     assert any("JE-006" in d for d in je006_descriptions)
@@ -93,3 +102,19 @@ def test_rows_payload_links_only_the_issues_tagged_for_that_exact_row():
     linked_codes = {c for i in issues if i["group_codes"] for c in i["group_codes"]}
     unrelated_code = next(c for c in tb if c not in linked_codes)
     assert payload[unrelated_code]["linked_issues"] == []
+
+
+def test_rows_payload_gives_each_elimination_row_its_own_lineage_not_the_tb_aggregates():
+    from src.finalize import finalize_issues
+    from src.write_output import _rows_payload
+
+    result = aggregate()
+    tb, group_coa = result["tb"], {code: {"account_name": "x"} for code in result["tb"]}
+    elim_rows = [r for r in result["rows"] if r["entity"] == "ELIM"]
+    issues = finalize_issues()
+    payload = _rows_payload(tb, group_coa, elim_rows, issues)
+
+    elim_entries = [p for p in payload if p["key"].startswith("elim:")]
+    assert len(elim_entries) == len(elim_rows)
+    for entry, row in zip(elim_entries, elim_rows):
+        assert entry["lineage"] == row["lineage"]

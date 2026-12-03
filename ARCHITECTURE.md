@@ -25,7 +25,7 @@ its own test module. Two stages involve AI; the other ten are pure code.
 | 8 | Aggregate & roll forward | `aggregate.py` | no |
 | 9 | Assemble statements | `statements.py` | no |
 | 10 | Validate & recompute independently | `finalize.py` | no |
-| 11 | AI narration pass | `llm.py` | Agent 2 |
+| 11 | Row and issue narration | `llm.py` | Agent 2 |
 | 12 | Write outputs | `write_output.py` | no |
 
 A single command, `python -m src.main`, runs all 12 stages and writes every required file to
@@ -69,17 +69,20 @@ rule-based answer:
   entirely hardcoded: the `2310→2300` override in `normalize.py`, the held/duplicate
   dispositions in `post_adjustments.py`, each with its reasoning in DECISIONS.md. This whole
   conversation is Agent 1's transcript.
-- **Agent 2 - issue narration (Stage 11, runtime, `src/llm.py`).** Given the finished
-  `issues.json`, confirms nothing flagged earlier was silently dropped from the final output
-  and writes a plain-English summary for a human reader. Never asked "do these numbers look
-  right" - unfalsifiable for an LLM, and functionally the anti-pattern above in disguise.
-  Structured output only (`{"summary": ..., "all_issues_covered": bool}`), never free text used
-  for control flow; every call's full prompt and response logged to `/transcripts`. Provider,
-  model, key and base URL are `.env` configuration, never code - OpenRouter and OpenAI expose
-  the same chat-completions API shape, so switching is a config edit (see DECISIONS.md #7 for
-  the actual model comparison run). If the call fails or no key is configured, the pipeline
-  soft-fails to `"AI review unavailable for these rows"` and still writes every output file -
-  advisory means advisory; a flaky or absent model cannot block delivery of real numbers.
+- **Agent 2 - row and issue narration (Stage 11, runtime, `src/llm.py`).** Writes one grounded,
+  plain-English sentence per finished `issues.json` entry (`ai_note`) and per TB/elimination
+  row in `consolidated_tb.csv`/`eliminations.csv` (`ai_explanation`). Never asked "do these
+  numbers look right" - unfalsifiable for an LLM, and functionally the anti-pattern above in
+  disguise. Each prompt is given only facts code already verified for that exact entry (amount,
+  lineage, linked issues, or the issue's own file/line/action) - the model phrases them, it
+  never derives or judges a number. Structured output only (one JSON object keyed by row/issue,
+  e.g. `{"tb:1700": "...", "elim:3": "..."}`), never free text used for control flow; every
+  call's full prompt and response logged to `/transcripts`. Provider, model, key and base URL
+  are `.env` configuration, never code - OpenRouter and OpenAI expose the same
+  chat-completions API shape, so switching is a config edit (see DECISIONS.md #7 for the actual
+  model comparison run). If a call fails or no key is configured, the pipeline soft-fails to
+  `"AI explanation unavailable"` per row/issue and still writes every output file - advisory
+  means advisory; a flaky or absent model cannot block delivery of real numbers.
 
 Both agents can flag; neither can fix, block, or compute.
 

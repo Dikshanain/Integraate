@@ -13,6 +13,11 @@ from .llm import narrate_issues, narrate_rows
 from .statements import balance_sheet, changes_in_equity, profit_and_loss
 
 OUTPUT = Path(__file__).resolve().parent.parent / "output"
+AI_UNAVAILABLE = "AI explanation unavailable"
+
+# These two codes show their opening balance, not closing - this year's movement already
+# appears in the TB's own P&L rows (see DECISIONS.md #8), so it isn't shown a second time here.
+OPENING_BALANCE_CODES = {"3100", "3200"}
 
 
 def _round(x):
@@ -35,48 +40,63 @@ def _refs(lineage):
     return "; ".join(f"{r['file']}:{r['row']}" for r in lineage)
 
 
-# These two codes show their opening balance, not closing - this year's movement already
-# appears in the TB's own P&L rows (see DECISIONS.md #8), so it isn't shown a second time here.
-OPENING_BALANCE_CODES = {"3100", "3200"}
+def _linked_issues(group_code, issues):
+    return [{"description": i["description"], "action": i["action"]} for i in issues
+            if i["group_codes"] and group_code in i["group_codes"]]
 
 
-def write_consolidated_tb(tb, group_coa):
+def _rows_payload(tb, group_coa, elim_rows, issues):
+    """One entry per TB row plus one per elimination entry, carrying only code-verified facts
+    for Agent 2 to phrase - the amount and lineage already written to consolidated_tb.csv /
+    eliminations.csv, plus any issue already tied to that exact group_code (see finalize.py's
+    group_codes tagging). Nothing here is the model's to derive or judge. Keyed "tb:<code>" /
+    "elim:<index>" so each explanation lands back on the exact row it describes - an elimination
+    row shares a group_code with its TB total but has its own lineage, so it needs its own entry
+    rather than reusing the TB row's explanation.
+    """
+    payload = [
+        {"key": f"tb:{code}", "group_code": code, "account_name": group_coa[code]["account_name"],
+         "amount_gbp": float(bucket["amount"].quantize(Decimal("0.01"))) + 0.0,
+         "lineage": bucket["lineage"], "linked_issues": _linked_issues(code, issues)}
+        for code, bucket in sorted(tb.items())
+    ]
+    payload += [
+        {"key": f"elim:{idx}", "group_code": r["group_code"], "account_name": group_coa[r["group_code"]]["account_name"],
+         "amount_gbp": float(r["amount"].quantize(Decimal("0.01"))) + 0.0,
+         "lineage": r["lineage"], "linked_issues": _linked_issues(r["group_code"], issues)}
+        for idx, r in enumerate(elim_rows)
+    ]
+    return payload
+
+
+def _issues_payload(issues):
+    """One entry per issue, keyed "issue:<index>" - issue["line"] alone isn't a safe key since
+    the same journal entry can carry several distinct issues (e.g. JE-006 is both unbalanced and
+    has an inert-memo flag)."""
+    return [{"key": f"issue:{idx}", "file": i["file"], "line": i["line"], "amount": i["amount"],
+             "description": i["description"], "action": i["action"]}
+            for idx, i in enumerate(issues)]
+
+
+def write_consolidated_tb(tb, group_coa, explanations):
     with open(OUTPUT / "consolidated_tb.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["group_code", "account_name", "amount_gbp", "source_rows"])
+        w.writerow(["group_code", "account_name", "amount_gbp", "source_rows", "ai_explanation"])
         for code, bucket in sorted(tb.items()):
             name = group_coa[code]["account_name"]
             if code in OPENING_BALANCE_CODES:
                 name += " (opening balance - this year's movement is in the P&L rows, not yet closed in)"
-            w.writerow([code, name, bucket["amount"].quantize(Decimal("0.01")) + 0, _refs(bucket["lineage"])])
+            w.writerow([code, name, bucket["amount"].quantize(Decimal("0.01")) + 0, _refs(bucket["lineage"]),
+                        explanations.get(f"tb:{code}", AI_UNAVAILABLE)])
 
 
-def _rows_payload(tb, group_coa, issues):
-    """One entry per TB row, carrying only code-verified facts for Agent 2 to phrase - the
-    amount and lineage it already wrote to consolidated_tb.csv, plus any issue already tied to
-    this exact group_code (see finalize.py's group_codes tagging). Nothing here is the model's
-    to derive or judge.
-    """
-    return [
-        {
-            "group_code": code,
-            "account_name": group_coa[code]["account_name"],
-            "amount_gbp": float(bucket["amount"].quantize(Decimal("0.01"))) + 0.0,
-            "lineage": bucket["lineage"],
-            "linked_issues": [{"description": i["description"], "action": i["action"]} for i in issues
-                               if i["group_codes"] and code in i["group_codes"]],
-        }
-        for code, bucket in sorted(tb.items())
-    ]
-
-
-def write_eliminations(rows):
+def write_eliminations(elim_rows, explanations):
     with open(OUTPUT / "eliminations.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["group_code", "amount_gbp", "source_rows"])
-        for r in rows:
-            if r["entity"] == "ELIM":
-                w.writerow([r["group_code"], r["amount"].quantize(Decimal("0.01")) + 0, _refs(r["lineage"])])
+        w.writerow(["group_code", "amount_gbp", "source_rows", "ai_explanation"])
+        for idx, r in enumerate(elim_rows):
+            w.writerow([r["group_code"], r["amount"].quantize(Decimal("0.01")) + 0, _refs(r["lineage"]),
+                        explanations.get(f"elim:{idx}", AI_UNAVAILABLE)])
 
 
 def run(on_progress=lambda label: None):
@@ -91,18 +111,22 @@ def run(on_progress=lambda label: None):
     on_progress("Financial statements assembled")
     issues = finalize_issues()
     on_progress("Issues validated and finalized")
-    narrate_issues(issues)  # advisory only, logged to /transcripts - never changes issues.json
-    on_progress("AI narration pass complete")
-    row_explanations = narrate_rows(_rows_payload(result["tb"], group_coa, issues))
+
+    issue_notes = narrate_issues(_issues_payload(issues))
+    for idx, issue in enumerate(issues):
+        issue["ai_note"] = issue_notes.get(f"issue:{idx}", AI_UNAVAILABLE)
+    on_progress("Issue narration complete")
+
+    elim_rows = [r for r in result["rows"] if r["entity"] == "ELIM"]
+    explanations = narrate_rows(_rows_payload(result["tb"], group_coa, elim_rows, issues))
     on_progress("Row-level AI explanations generated")
 
-    write_consolidated_tb(result["tb"], group_coa)
-    write_eliminations(result["rows"])
+    write_consolidated_tb(result["tb"], group_coa, explanations)
+    write_eliminations(elim_rows, explanations)
     _write_json("balance_sheet.json", bs)
     _write_json("profit_and_loss.json", pl)
     _write_json("changes_in_equity.json", coe)
     _write_json("issues.json", issues)
     _write_json("control_figures_dn.json", control_figures(result))
-    _write_json("row_explanations.json", row_explanations)
     on_progress("Output files written")
     print(f"Wrote all required outputs to {OUTPUT}")
