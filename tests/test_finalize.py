@@ -34,6 +34,27 @@ def test_finalize_issues_includes_translation_notes():
     assert any(i["action"] == "assumed" and "SGD" in i["description"] for i in issues)
 
 
+def test_finalize_issues_tags_group_codes_only_where_genuinely_known():
+    issues = finalize_issues()
+    by_line = {(i["file"], i["line"]): i for i in issues}
+    # JE-006's own two lines reference 2300 and 4100 directly (US entity - no mapping needed).
+    assert by_line[("adjustments.json", "JE-006")]["group_codes"] == ["2300", "4100"]
+    # UK's AR control code (local 1100) maps to group 1200 per map_uk.csv.
+    assert by_line[("subledger_controls.csv", "UK-AR")]["group_codes"] == ["1200"]
+    # The SGD note (the tb_uk.csv one, not the generic fx_rates.csv one) names the real
+    # group_code the unresolved rate affects.
+    sgd_issue = next(i for i in issues if "SGD" in i["description"] and i["file"] == "tb_uk.csv")
+    assert sgd_issue["group_codes"] == ["1100"]
+    generic_fx_issue = next(i for i in issues if i["file"] == "fx_rates.csv" and "SGD" in i["description"])
+    assert generic_fx_issue["group_codes"] is None
+    # UK goodwill gap is explicitly tied to the two rows it actually affects.
+    goodwill_issue = next(i for i in issues if i["file"] == "acquisition_note.md")
+    assert goodwill_issue["group_codes"] == ["1700", "3300"]
+    # A whole-TB fact (not one row) is left unlinked rather than forced onto a row.
+    fx_issue = next(i for i in issues if i["file"] == "fx_rates.csv")
+    assert fx_issue["group_codes"] is None
+
+
 def test_journal_counts_match_dispositions():
     counts = journal_counts()
     assert counts["posted"] + counts["rejected"] + counts["held"] == 20

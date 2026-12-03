@@ -76,7 +76,8 @@ def test_uk_usd_payable_retranslated_at_closing_and_differenced_to_7300(fx):
 def test_uk_sgd_bank_left_unadjusted_with_a_note(fx):
     adjustments, notes = retranslate_uk_monetary_items(fx)
     assert not [a for a in adjustments if a["group_code"] == "1100" and a["lineage"][0]["row"] == 3]
-    assert any("SGD" in n for n in notes)
+    sgd_note = next(n for n in notes if "SGD" in n["text"])
+    assert sgd_note["group_code"]  # the real group_code this note affects, not left unresolved
 
 
 def test_only_two_uk_monetary_items_need_retranslation(fx):

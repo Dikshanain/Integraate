@@ -1,13 +1,19 @@
 """Reads the raw take-home data files into plain Python structures. No validation here."""
 import csv
 import json
+import os
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "Northwind_TakeHome_v2" / "data"
+DEFAULT_DATA = Path(__file__).resolve().parent.parent / "Northwind_TakeHome_v2" / "data"
+
+
+def _data_dir():
+    # Resolved per call (not frozen at import) so the UI can point this at uploaded files.
+    return Path(os.environ.get("NORTHWIND_DATA_DIR", DEFAULT_DATA))
 
 
 def _read_csv(name):
-    with open(DATA / name, newline="", encoding="utf-8") as f:
+    with open(_data_dir() / name, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
@@ -60,5 +66,5 @@ def load_fx_rates():
 
 
 def load_adjustments():
-    with open(DATA / "adjustments.json", encoding="utf-8") as f:
+    with open(_data_dir() / "adjustments.json", encoding="utf-8") as f:
         return json.load(f)["entries"]

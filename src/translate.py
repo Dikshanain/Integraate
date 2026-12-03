@@ -51,7 +51,8 @@ def translate_entities(rows, group_coa, fx_rates):
 def retranslate_uk_monetary_items(fx_rates):
     """UK's own foreign-currency monetary items, retranslated at closing rate, difference to
     7300. Each pair of adjustment rows sums to zero. Returns (adjustments, notes) - notes list
-    what couldn't be retranslated (missing rate), never filled in with a guess.
+    what couldn't be retranslated (missing rate), never filled in with a guess. Each note carries
+    the real group_code it affects, so downstream code can link it to that row without guessing.
     """
     local_to_group = load.load_map_uk()
     adjustments, notes = [], []
@@ -61,8 +62,11 @@ def retranslate_uk_monetary_items(fx_rates):
             continue
         closing = rate(fx_rates, "GBP", currency, "closing")
         if not closing:
-            notes.append(f"{r['nominal_code']} {r['description']}: no GBP/{currency} closing rate available, "
-                          "left at its booked amount")
+            notes.append({
+                "group_code": local_to_group.get(r["nominal_code"]),
+                "text": f"{r['nominal_code']} {r['description']}: no GBP/{currency} closing rate available, "
+                        "left at its booked amount",
+            })
             continue
         diff = (Decimal(r["txn_amount"]) / closing) - Decimal(r["balance"])
         lineage = [{"file": "tb_uk.csv", "row": i + 2}]

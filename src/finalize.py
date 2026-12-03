@@ -10,9 +10,9 @@ from decimal import Decimal
 
 from . import load
 from .acquisition import CONSIDERATION_INR, NET_ASSETS_AT_COMPLETION_INR, acquisition_accounting
-from .post_adjustments import post_adjustments
+from .post_adjustments import _group_code, post_adjustments
 from .translate import rate, translate_all
-from .validate import run_checks
+from .validate import CONTROL_ACCOUNTS, run_checks
 
 TOLERANCE = Decimal("1e-6")
 
@@ -39,16 +39,43 @@ def journal_counts():
     return counts
 
 
+def _journal_group_codes(entry, map_uk, map_in):
+    """Every group_code this journal entry's lines touch - skips a line whose account doesn't
+    map to anything (that's exactly why it's unmapped), never guesses one."""
+    codes = set()
+    for l in entry["lines"]:
+        try:
+            codes.add(_group_code(entry["entity"], l["account"], map_uk, map_in))
+        except KeyError:
+            pass
+    return sorted(codes) or None
+
+
 def finalize_issues():
     """Stage 1 flags every suspect journal the same way ("flagged"); fill in what Stage 3
-    actually did with it (posted/rejected/held), and add the stages' own honest-null notes."""
+    actually did with it (posted/rejected/held), and add the stages' own honest-null notes.
+    Each issue is also tagged with the group_code(s) it affects, wherever the code already
+    knows that for certain (never guessed from text) - this is what lets Agent 2's per-row
+    explanations say *why* a row looks the way it does without the AI inventing the connection
+    itself (see DECISIONS.md).
+    """
+    map_uk, map_in = load.load_map_uk(), load.load_map_in()
+    entries_by_id = {e["id"]: e for e in load.load_adjustments()}
+
     issues = run_checks()
     by_id = {d["id"]: d["status"] for d in post_adjustments()[1]}
     for issue in issues:
         if issue["line"] in by_id:
             issue["action"] = by_id[issue["line"]]
+        if issue["file"] == "adjustments.json" and issue["line"] in entries_by_id:
+            issue["group_codes"] = _journal_group_codes(entries_by_id[issue["line"]], map_uk, map_in)
+        elif issue["file"] == "subledger_controls.csv":
+            entity, kind = issue["line"].split("-")
+            issue["group_codes"] = [_group_code(entity, CONTROL_ACCOUNTS[entity][kind], map_uk, map_in)]
+
     notes = translate_all()[1]
-    issues += [{"file": "tb_uk.csv", "line": None, "amount": None, "description": n, "action": "assumed"}
+    issues += [{"file": "tb_uk.csv", "line": None, "amount": None, "description": n["text"],
+                "action": "assumed", "group_codes": [n["group_code"]] if n["group_code"] else None}
                for n in notes]
     issues.append({
         "file": "acquisition_note.md", "line": None, "amount": None,
@@ -58,12 +85,15 @@ def finalize_issues():
                         "a UK goodwill figure; any resulting difference is carried in the translation reserve "
                         "alongside genuine FX effects, not reported as goodwill.",
         "action": "assumed",
+        "group_codes": ["1700", "3300"],
     })
+    for issue in issues:
+        issue.setdefault("group_codes", None)
     return issues
 
 
 def control_figures(result):
-    sgd_note = next((n for n in translate_all()[1] if "SGD" in n), None)
+    sgd_note = next((n["text"] for n in translate_all()[1] if "SGD" in n["text"]), None)
     return {
         "group_revenue": result["group_revenue"],
         "group_profit": result["group_profit"],

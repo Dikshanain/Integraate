@@ -11,14 +11,16 @@ from src.finalize import control_figures as compute_control_figures
 
 @pytest.fixture(scope="module", autouse=True)
 def run_pipeline(tmp_path_factory):
-    # Stage 11's narration call hits a real, rate-limited network service - never exercise it
+    # Stage 11's narration calls hit a real, rate-limited network service - never exercise them
     # from the test suite, so tests stay fast, deterministic and don't burn the free-tier quota.
-    original_narrate = write_output.narrate_issues
+    original_narrate, original_narrate_rows = write_output.narrate_issues, write_output.narrate_rows
     write_output.narrate_issues = lambda issues: None
+    write_output.narrate_rows = lambda payload: {}
     write_output.OUTPUT = tmp_path_factory.mktemp("output")
     write_output.run()
     yield
     write_output.narrate_issues = original_narrate
+    write_output.narrate_rows = original_narrate_rows
 
 
 def _read_csv(name):
@@ -68,3 +70,26 @@ def test_control_figures_file_matches_finalize_output():
 def test_balance_sheet_json_still_balances_after_rounding():
     bs = _read_json("balance_sheet.json")
     assert bs["total_assets"] == pytest.approx(bs["total_liabilities"] + bs["total_equity"], abs=0.02)
+
+
+def test_row_explanations_file_was_written_even_when_ai_is_unavailable():
+    # The fixture stubs narrate_rows to {} (same soft-fail shape as a real unconfigured call) -
+    # the file still exists and is valid JSON either way.
+    assert _read_json("row_explanations.json") == {}
+
+
+def test_rows_payload_links_only_the_issues_tagged_for_that_exact_row():
+    from src.finalize import finalize_issues
+    from src.write_output import _rows_payload
+
+    tb = aggregate()["tb"]
+    group_coa = {code: {"account_name": "x"} for code in tb}
+    issues = finalize_issues()
+    payload = {r["group_code"]: r for r in _rows_payload(tb, group_coa, issues)}
+
+    je006_descriptions = {i["description"] for i in payload["2300"]["linked_issues"]}
+    assert any("JE-006" in d for d in je006_descriptions)
+    # A row with no linked issue gets an empty list, not a guessed or omitted one.
+    linked_codes = {c for i in issues if i["group_codes"] for c in i["group_codes"]}
+    unrelated_code = next(c for c in tb if c not in linked_codes)
+    assert payload[unrelated_code]["linked_issues"] == []

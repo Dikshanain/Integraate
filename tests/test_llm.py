@@ -47,3 +47,37 @@ def test_narrate_issues_soft_fails_without_a_key(monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     result = llm.narrate_issues([{"file": "x", "line": 1, "amount": None, "description": "d"}])
     assert result == {"summary": None, "note": "AI review unavailable for these rows"}
+
+
+def test_narrate_rows_soft_fails_without_a_key(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    result = llm.narrate_rows([{"group_code": "1700", "account_name": "Goodwill", "amount_gbp": 0,
+                                 "lineage": [], "linked_issues": []}])
+    assert "_unavailable" in result
+
+
+def test_narrate_rows_uses_the_row_system_prompt(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.test")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL_ISSUE_NARRATION", "test-model")
+    monkeypatch.setattr(llm, "TRANSCRIPTS", tmp_path)
+
+    sent_prompts = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps({"1700": "a sentence"})}}]}
+
+    def fake_post(url, headers, json, timeout):
+        sent_prompts.append(json["messages"][0]["content"])
+        return FakeResponse()
+
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    result = llm.narrate_rows([{"group_code": "1700", "account_name": "Goodwill", "amount_gbp": 0,
+                                 "lineage": [], "linked_issues": []}])
+    assert result == {"1700": "a sentence"}
+    assert sent_prompts[0] == llm.ROW_SYSTEM_PROMPT
+    assert sent_prompts[0] != llm.SYSTEM_PROMPT
