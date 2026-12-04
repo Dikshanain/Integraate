@@ -16,7 +16,7 @@
   documented as a tautology, not an independent check (see DECISIONS.md #9) - it only confirms
   the construction hasn't been broken by a later code change, not that upstream figures are
   correct.
-- **Every pipeline stage has its own test module** (91 tests total, `python -m pytest`), and
+- **Every pipeline stage has its own test module** (109 tests total, `python -m pytest`), and
   every test recomputes its expected value independently rather than asserting against the
   code's own output - either by hand-deriving it with `Decimal` arithmetic in the test itself
   (e.g. `test_india_profit_nci_share` recomputes India's post-acquisition profit from the raw
@@ -87,7 +87,36 @@
    which exposes `aggregate()`'s full combined row list for both files to share, and labels the
    opening-balance lines explicitly.
 
-A fourth, smaller one not listed above since it predates any commit (caught and corrected in
+4. **Any missing or empty input file crashed with a bare, unhelpful Python error instead of a
+   clear message naming the problem.** `normalize.py`'s `normalize_in()` indexed
+   `map_in[r["ledger_code"]]` directly with no existence check - an empty `map_in.csv` crashed
+   with just `KeyError: 'IN-REV'`, naming the first unmapped code and nothing else (not even
+   which file was wrong). The user found this by deliberately testing with an emptied
+   `map_in.csv`; a systematic audit prompted by that report then found the identical
+   unguarded-lookup pattern in six more places: `scope.py` (`in_pl_monthly.csv` against
+   `map_in.csv`), `translate.py` (UK monetary items against `map_uk.csv`), `acquisition.py`
+   (`entities.csv`, and a `None` FX rate used directly in a division), `eliminate.py`
+   (`intercompany.csv`'s in-transit invoice, and a `None` FX rate), and `aggregate.py`
+   (`prior_year_group.csv`'s opening equity codes). None of these were self-caught. Fixed in
+   commit
+   [`d067bd3`](https://github.com/Dikshanain/Integraate/commit/d067bd3faaaf4114a10e6cb31193c96fc51917b4),
+   which replaced every raw lookup with a check that raises one specific, named error (e.g.
+   `"tb_in.csv: ledger_code(s) not found in map_in.csv: IN-COGS, ..."`) instead.
+5. **An empty entity trial balance didn't crash at all - it silently produced a wrong,
+   unflagged balance sheet.** With `tb_in.csv` emptied, `normalize_in()` correctly returned no
+   rows, but nothing else caught the resulting hole: `total_assets` dropped by India's entire
+   balance sheet, and `translation_reserve_closing` (defined as whatever makes
+   `assets - liabilities - equity` balance to zero) silently absorbed the ~£10M discrepancy as
+   if it were real FX movement - the balance sheet still "balanced" and `issues.json` only
+   showed two unrelated subledger-control notes, with nothing pointing at the real cause. Found
+   by the user deliberately emptying `tb_in.csv` and checking the resulting figures, not by any
+   check in the pipeline itself. Fixed in the same commit, which added
+   `load.check_entity_data()` (fails before any computation if an entity's TB file has zero
+   rows) and a materiality check in `finalize.py` flagging `translation_reserve_movement` when
+   it exceeds 5% of total assets - the first prevents this exact case, the second is a backstop
+   against a wrong-but-present value doing the same kind of damage.
+
+A sixth, smaller one not listed above since it predates any commit (caught and corrected in
 the same working session, before being committed): an initial guess that equity should
 translate at a "historical" rate (opening rate for the US, acquisition-date spot rate for
 India) was rejected on review in favour of the closing rate, once it was noticed that

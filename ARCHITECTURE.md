@@ -21,6 +21,12 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
           │
           ▼
  ┌────────────────────┐
+ │ PRE-FLIGHT: ARE THE │  load.py — every required file present & non-empty, every mapped
+ │ INPUTS EVEN USABLE? │                 account exists in group_coa.csv, every entity has
+ │                     │                 at least one trial-balance row
+ └─────────┬───────────┘  ⚑ stops here, naming exactly what's missing - before any arithmetic
+           ▼
+ ┌────────────────────┐
  │ 1. CHECK THE DATA   │  validate.py  — does every TB balance? any journal entry broken?
  │    (no fixing yet)  │                 any account that doesn't exist? any missing FX rate?
  └─────────┬───────────┘  → every problem found gets written down (becomes an issues.json entry)
@@ -29,7 +35,7 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
  │ 2. SPEAK ONE        │  normalize.py — translate each company's own account names into
  │    LANGUAGE         │                 one shared list of account names, so "cash" means
  │    (same accounts)  │                 the same thing everywhere
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ an unmapped account stops the run and names every one of them
            ▼
  ┌────────────────────┐
  │ 3. POST THE VALID   │  post_adjustments.py — 20 manual correction entries exist; only the
@@ -41,31 +47,31 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
  │ 4. DECIDE WHAT      │  scope.py — India was bought mid-year, so keep its year-end balance
  │    COUNTS THIS YEAR │                 sheet as-is, but only count its profit from the
  │                     │                 purchase date onward (not the months before we owned it)
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ same "stop and name it" guard if a monthly P&L code isn't mapped
            ▼
  ┌────────────────────┐
  │ 5. CONVERT TO ONE   │  translate.py — turn USD and INR amounts into GBP, using the exchange
  │    CURRENCY (GBP)   │                 rate the policy says to use for that *type* of number
  │                     │                 (today's rate for balances, yearly-average for profit)
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ a missing rate stops the run and names it, never silently writes null
            ▼
  ┌────────────────────┐
  │ 6. PRICE THE INDIA  │  acquisition.py — work out "goodwill" (the extra we paid above India's
  │    PURCHASE         │                 book value) and the 20% stake we don't own (NCI)
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ stops if India's entity row or the GBP/INR rate it needs is missing
            ▼
  ┌────────────────────┐
  │ 7. CANCEL OUT       │  eliminate.py — US sold something to UK; from the group's point of
  │    INTERNAL TRADES  │                 view that's not real external income, so both sides
  │                     │                 of that trade are cancelled out so it isn't double-counted
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ stops if the one in-transit invoice or the GBP/USD rate is missing
            ▼
  ┌────────────────────┐
  │ 8. MERGE EVERYTHING │  aggregate.py — add all three companies' (now same-currency,
  │    INTO ONE LEDGER  │                 same-account-names, trade-cancelled) numbers into one
  │                     │                 combined ledger; post goodwill, NCI, and the opening
  │                     │                 equity carried forward from last year
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ stops if last year's opening equity is missing any of its 4 figures
            ▼
  ┌────────────────────┐
  │ 9. WRITE THE THREE  │  statements.py — read straight off that one combined ledger to build
@@ -76,7 +82,7 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
  │ 10. DOUBLE-CHECK &  │  finalize.py — re-calculate a couple of key numbers a different way as
  │     FINALIZE ISSUES │                 a sanity check; turn every problem noticed anywhere
  │                     │                 above into one final, readable issues.json
- └─────────┬───────────┘
+ └─────────┬───────────┘  ⚑ also flags if the translation-reserve plug looks implausibly large
            ▼
  ┌────────────────────┐
  │ 11. AI EXPLAINS     │  llm.py — two AI calls, each on *already-finished* data:
@@ -101,7 +107,11 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
 ```
 
 One command runs this whole chain top to bottom: `python -m src.main`. Every arrow above is
-plain Python doing arithmetic and comparisons — nothing in boxes 1–10 or 12 involves AI.
+plain Python doing arithmetic and comparisons — nothing in pre-flight or boxes 1–10 or 12
+involves AI. The ⚑ marks are new, structural fail-fast checks (fixed this session after manual
+testing with deliberately missing/empty files surfaced unclear crashes - see `VALIDATION.md`
+#4-5) - each stops the run with one specific, named error instead of guessing or crashing
+unclearly deeper in the stack.
 
 ## 3. What each stage actually does, file by file
 
@@ -196,16 +206,24 @@ the same 12 stages either way, just a different data source.
 
 ## 7. Why you can trust (or double-check) any number
 
-Three separate layers catch different kinds of mistakes:
+Four separate layers catch different kinds of mistakes:
 
+0. **Before anything else runs** — `load.py` checks that every required file is present and
+   non-empty, every mapped account actually exists in `group_coa.csv`, and every entity's
+   trial balance has at least one row. A missing or empty input stops the run immediately with
+   one specific, named error (e.g. which file, which account) instead of a bare Python
+   exception from whichever stage happens to hit it first.
 1. **Before any consolidation math runs** — every fact about the raw data (balances, dates,
    valid accounts, missing rates) is checked once and recorded.
 2. **After the statements are built** — a couple of key figures (like goodwill) are
    re-calculated a second, independent way and compared, as a sanity check that the main
-   calculation didn't go wrong.
-3. **The automated test suite (91 tests, one file per stage)** — each test works out its own
+   calculation didn't go wrong. A materiality check also flags `translation_reserve_movement`
+   if it's implausibly large relative to total assets - that plug is defined to force the
+   balance sheet to balance, so it would otherwise absorb any upstream data problem silently.
+3. **The automated test suite (109 tests, one file per stage)** — each test works out its own
    expected answer by hand, rather than just checking the code against itself. This is what
-   actually caught real bugs during development (see `DECISIONS.md` #8 and #9).
+   actually caught real bugs during development (see `DECISIONS.md` #8 and #9, `VALIDATION.md`
+   #4-5).
 
 On top of that, **every number carries its receipts.** From the moment a row is read in, it
 carries a list of exactly which source file and row it came from. As numbers get combined
