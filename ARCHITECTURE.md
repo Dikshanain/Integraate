@@ -108,7 +108,7 @@ reviewer, etc.). Part of the job is finding and honestly reporting these, not qu
 
 One command runs this whole chain top to bottom: `python -m src.main`. Every arrow above is
 plain Python doing arithmetic and comparisons — nothing in pre-flight or boxes 1–10 or 12
-involves AI. The ⚑ marks are new, structural fail-fast checks (fixed this session after manual
+involves AI. The ⚑ marks are structural fail-fast checks (fixed this session after manual
 testing with deliberately missing/empty files surfaced unclear crashes - see `VALIDATION.md`
 #4-5) - each stops the run with one specific, named error instead of guessing or crashing
 unclearly deeper in the stack.
