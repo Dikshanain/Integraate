@@ -1,0 +1,24 @@
+{
+  "group_revenue": 28301607.81,
+  "group_profit": 2832780.95,
+  "profit_owners": 2771922.89,
+  "profit_nci": 60858.06,
+  "nci_closing": 1324818.25,
+  "goodwill_closing": 1375815.07,
+  "translation_reserve_movement": 43996.01,
+  "total_assets": 28575272.95,
+  "total_equity": 18407835.08,
+  "intercompany_difference": {
+    "intercompany_difference_timing_volume": 8108.54,
+    "intercompany_difference_fx": -1966.21
+  },
+  "sgd_bank_gbp": {
+    "value": null,
+    "reason": "1210 Bank - DBS SGD: no GBP/SGD closing rate available, left at its booked amount"
+  },
+  "journals": {
+    "posted": 16,
+    "rejected": 2,
+    "held": 2
+  }
+}

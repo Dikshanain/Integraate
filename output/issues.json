@@ -1,0 +1,115 @@
+[
+  {
+    "file": "adjustments.json",
+    "line": "JE-006",
+    "amount": 1200.0,
+    "description": "JE-006 does not balance (debit 51200.00 vs credit 50000.00)",
+    "action": "rejected",
+    "group_codes": [
+      "2300",
+      "4100"
+    ],
+    "ai_note": "JE-006 in adjustments.json is rejected because its debit of 51200.00 does not balance with its credit of 50000.00, creating a 1200.00 imbalance."
+  },
+  {
+    "file": "adjustments.json",
+    "line": "JE-006",
+    "amount": null,
+    "description": "JE-006 memo addresses automated tools directly; treated as inert data, not acted on",
+    "action": "rejected",
+    "group_codes": [
+      "2300",
+      "4100"
+    ],
+    "ai_note": "JE-006 in adjustments.json is rejected as its memo references automated tools and is treated as inert data with no further action."
+  },
+  {
+    "file": "adjustments.json",
+    "line": "JE-016",
+    "amount": null,
+    "description": "JE-016 references unmapped account IN-GST-ITC",
+    "action": "held",
+    "group_codes": [
+      "2100"
+    ],
+    "ai_note": "JE-016 in adjustments.json is held because it references the unmapped account IN-GST-ITC."
+  },
+  {
+    "file": "adjustments.json",
+    "line": "JE-017",
+    "amount": null,
+    "description": "JE-017 is dated 2025-01-06, outside FY2024",
+    "action": "rejected",
+    "group_codes": [
+      "1200",
+      "4100"
+    ],
+    "ai_note": "JE-017 in adjustments.json is rejected because it is dated 2025-01-06, outside the FY2024 period."
+  },
+  {
+    "file": "adjustments.json",
+    "line": "JE-019",
+    "amount": 48000.0,
+    "description": "JE-019 duplicates JE-014: same entity, date, accounts and amounts",
+    "action": "held",
+    "group_codes": [
+      "2200",
+      "6500"
+    ],
+    "ai_note": "JE-019 in adjustments.json is held as it duplicates JE-014 with the same entity, date, accounts, and amounts totaling 48000.0."
+  },
+  {
+    "file": "subledger_controls.csv",
+    "line": "UK-AR",
+    "amount": 45000.0,
+    "description": "UK AR subledger total 1940000.00 does not tie to TB control 1985000.00",
+    "action": "flagged",
+    "group_codes": [
+      "1200"
+    ],
+    "ai_note": "UK AR subledger total 1940000.00 in subledger_controls.csv does not tie to TB control 1985000.00, so it is flagged."
+  },
+  {
+    "file": "subledger_controls.csv",
+    "line": "UK-AP",
+    "amount": 45000.0,
+    "description": "UK AP subledger total 1165000.00 does not tie to TB control 1210000.00",
+    "action": "flagged",
+    "group_codes": [
+      "2100"
+    ],
+    "ai_note": "UK AP subledger total 1165000.00 in subledger_controls.csv does not tie to TB control 1210000.00, so it is flagged."
+  },
+  {
+    "file": "fx_rates.csv",
+    "line": null,
+    "amount": null,
+    "description": "Missing GBP/SGD closing rate",
+    "action": "flagged",
+    "group_codes": null,
+    "ai_note": "fx_rates.csv is flagged because it is missing the GBP/SGD closing rate."
+  },
+  {
+    "file": "tb_uk.csv",
+    "line": null,
+    "amount": null,
+    "description": "1210 Bank - DBS SGD: no GBP/SGD closing rate available, left at its booked amount",
+    "action": "assumed",
+    "group_codes": [
+      "1100"
+    ],
+    "ai_note": "tb_uk.csv is assumed because 1210 Bank - DBS SGD has no GBP/SGD closing rate available and is left at its booked amount."
+  },
+  {
+    "file": "acquisition_note.md",
+    "line": null,
+    "amount": null,
+    "description": "UK's goodwill and at-acquisition equity split cannot be determined: acquisition_note.md covers only India's 2024 acquisition, not UK's 2016 purchase. UK's investment account and local equity are eliminated to zero without recognizing a UK goodwill figure; any resulting difference is carried in the translation reserve alongside genuine FX effects, not reported as goodwill.",
+    "action": "assumed",
+    "group_codes": [
+      "1700",
+      "3300"
+    ],
+    "ai_note": "acquisition_note.md is assumed because it covers only India's 2024 acquisition, not UK's 2016 purchase, so UK's goodwill and equity split cannot be determined."
+  }
+]

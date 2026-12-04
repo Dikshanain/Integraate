@@ -1,0 +1,18 @@
+group_code,amount_gbp,source_rows,ai_explanation
+1250,-510774.14,intercompany.csv:INV-US-2291,"This intercompany receivables elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+2150,510774.14,intercompany.csv:INV-US-2291,"This intercompany payables elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+4200,500782.47,intercompany.csv:INV-US-2291,"This intercompany management fee income elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+6300,-498816.26,intercompany.csv:INV-US-2291,"This intercompany management fees elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+7300,-1966.21,intercompany.csv:INV-US-2291,Foreign exchange gains and losses elimination was sourced from intercompany transaction INV-US-2291 with no linked issues noted.
+1600,-1013567.44,,"This investments in subsidiaries elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+1610,-6603649.98,,"This intercompany payables elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+3100,4926479.28,,"This share capital elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+3200,16691768.76,,"This retained earnings elimination entry has no source rows of its own, reversing a balance posted elsewhere."
+1700,1375815.07,acquisition_note.md:net assets at completion,"Goodwill elimination was built from the acquisition note's net assets at completion, with the UK goodwill and equity split undeterminable as the note covers only India's 2024 acquisition, resulting in a difference carried in the translation reserve alongside genuine FX effects, not reported as goodwill, as assumed."
+3400,-1263960.19,acquisition_note.md:net assets at completion,Non-controlling interest elimination was sourced from the acquisition note's net assets at completion with no linked issues noted.
+3400,-60858.06,group_policies.md:§4 NCI share of post-acquisition profit,Non-controlling interest elimination was sourced from group policies' NCI share of post-acquisition profit with no linked issues noted.
+3100,-1250000.00,prior_year_group.csv:3100,Share capital elimination was sourced from a prior year group row with no linked issues noted.
+3200,-12604747.93,prior_year_group.csv:3200,Retained earnings elimination was sourced from a prior year group row with no linked issues noted.
+3300,-412350.00,prior_year_group.csv:3300,"Translation reserve elimination was sourced from a prior year group row, with the UK goodwill and equity split undeterminable as the acquisition note covers only India's 2024 purchase, resulting in a difference carried in the translation reserve alongside genuine FX effects, not reported as goodwill, as assumed."
+3400,0.00,prior_year_group.csv:3400,Non-controlling interest elimination was sourced from a prior year group row with no linked issues noted.
+3300,-43996.01,group_policies.md:§2-3 BS/PL translation rate difference,"Translation reserve elimination was sourced from group policies' BS/PL translation rate difference, with the UK goodwill and equity split undeterminable as the acquisition note covers only India's 2024 acquisition, resulting in a difference carried in the translation reserve alongside genuine FX effects, not reported as goodwill, as assumed."
