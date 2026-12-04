@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Group consolidation</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --ink: #1a2230;
+    --muted: #6b7684;
+    --line: #e3e7ec;
+    --accent: #2f6fed;
+    --accent-ink: #ffffff;
+    --good: #1a9e5c;
+    --bad: #d6473c;
+    --shadow: 0 1px 2px rgba(20, 30, 50, 0.04), 0 8px 24px rgba(20, 30, 50, 0.06);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  header {
+    padding: 36px 40px 24px;
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+  header h1 { margin: 0 0 6px; font-size: 1.5rem; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+  main {
+    max-width: 1080px;
+    margin: 0 auto 60px;
+    padding: 0 40px;
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 24px;
+  }
+  .card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+  .card .hint { margin: 0 0 18px; color: var(--muted); font-size: 0.85rem; }
+
+  #dropzone {
+    border: 2px dashed var(--line);
+    border-radius: var(--radius);
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  #dropzone.drag { border-color: var(--accent); background: #eef3ff; }
+  #dropzone svg { display: block; margin: 0 auto 10px; opacity: 0.5; }
+  #fileInput { display: none; }
+
+  #fileList { list-style: none; padding: 0; margin: 14px 0 0; max-height: 160px; overflow-y: auto; }
+  #fileList li {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.82rem; padding: 6px 10px; border-radius: 8px; background: #f7f9fb;
+    margin-bottom: 4px;
+  }
+  #fileList .tag {
+    font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; color: var(--accent-ink); background: var(--accent);
+  }
+  #fileList .tag.fallback { background: var(--line); color: var(--muted); }
+  #fileList li { gap: 8px; }
+  #fileList .remove-btn {
+    flex: none; width: 20px; height: 20px; border: none; border-radius: 50%; background: transparent;
+    color: var(--muted); font-size: 0.95rem; line-height: 1; cursor: pointer;
+  }
+  #fileList .remove-btn:hover { background: #ffdede; color: var(--bad); }
+
+  button#runBtn {
+    width: 100%; margin-top: 18px; padding: 12px; border: none; border-radius: 10px;
+    background: var(--accent); color: var(--accent-ink); font-size: 0.95rem; font-weight: 600;
+    cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+  }
+  button#runBtn:hover:not(:disabled) { opacity: 0.92; }
+  button#runBtn:active:not(:disabled) { transform: scale(0.99); }
+  button#runBtn:disabled { opacity: 0.5; cursor: default; }
+
+  .stepper { list-style: none; margin: 0; padding: 0; }
+  .stepper li {
+    display: flex; align-items: flex-start; gap: 14px; padding-bottom: 22px; position: relative;
+  }
+  .stepper li:not(:last-child)::before {
+    content: ""; position: absolute; left: 13px; top: 28px; bottom: -4px; width: 2px; background: var(--line);
+  }
+  .stepper li.done:not(:last-child)::before { background: var(--good); }
+  .dot {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line);
+    display: flex; align-items: center; justify-content: center; font-size: 0.75rem; color: var(--muted);
+    background: var(--card); transition: all 0.2s; z-index: 1;
+  }
+  .stepper li.done .dot { background: var(--good); border-color: var(--good); color: #fff; }
+  .stepper li.active .dot { border-color: var(--accent); color: var(--accent); animation: pulse 1.1s infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(47,111,237,0.35);} 50% { box-shadow: 0 0 0 6px rgba(47,111,237,0);} }
+  .step-label { font-size: 0.92rem; padding-top: 3px; color: var(--muted); transition: color 0.2s; }
+  .stepper li.done .step-label, .stepper li.active .step-label { color: var(--ink); font-weight: 500; }
+
+  #errorBox {
+    display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px;
+    background: #fdecea; color: var(--bad); font-size: 0.85rem;
+  }
+
+  #resultsSection { display: none; max-width: 1080px; margin: 0 auto 60px; padding: 0 40px; }
+  #resultsSection h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .kpi { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+  .kpi .label { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; }
+  .kpi .value { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; }
+
+  .files-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .file-card {
+    background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 16px;
+    display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink);
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .file-card:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(20,30,50,0.1); }
+  .file-card .ext {
+    flex: none; width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; font-size: 0.65rem; font-weight: 700; color: #fff;
+  }
+  .file-card .ext.csv { background: #1a9e5c; }
+  .file-card .ext.json { background: #a8671c; }
+  .file-card .name { font-size: 0.85rem; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Northwind Group consolidation</h1>
+  <p>Upload the FY2024 data bundle and watch the 12-stage pipeline consolidate it into group statements.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Data</h2>
+    <p class="hint">Upload exactly the 13 required files - the pipeline runs only on what you
+    provide here, nothing is filled in or dropped silently.</p>
+    <div id="dropzone">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M12 16V4m0 0 4 4m-4-4-4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+      </svg>
+      Drag files here, or click to browse
+      <input type="file" id="fileInput" multiple>
+    </div>
+    <p class="hint" id="manifestStatus"></p>
+    <ul id="fileList"></ul>
+    <button id="runBtn" disabled>Run pipeline</button>
+    <div id="errorBox"></div>
+  </section>
+
+  <section class="card">
+    <h2>Progress</h2>
+    <p class="hint">Each step runs for real against your data - this isn't a fake loading bar.</p>
+    <ul class="stepper" id="steps">
+      <li data-label="Consolidated trial balance built"><div class="dot">1</div><div class="step-label">Consolidated trial balance built</div></li>
+      <li data-label="Financial statements assembled"><div class="dot">2</div><div class="step-label">Financial statements assembled</div></li>
+      <li data-label="Issues validated and finalized"><div class="dot">3</div><div class="step-label">Issues validated and finalized</div></li>
+      <li data-label="Issue narration complete"><div class="dot">4</div><div class="step-label">Issue narration complete</div></li>
+      <li data-label="Row-level AI explanations generated"><div class="dot">5</div><div class="step-label">Row-level AI explanations generated</div></li>
+      <li data-label="Output files written"><div class="dot">6</div><div class="step-label">Output files written</div></li>
+    </ul>
+  </section>
+</main>
+
+<section id="resultsSection">
+  <h2>Group balance sheet (GBP)</h2>
+  <div class="kpis" id="kpis"></div>
+  <h2>Outputs</h2>
+  <div class="files-grid" id="filesGrid"></div>
+</section>
+
+<script>
+const REQUIRED = ["entities.csv","tb_us.csv","tb_uk.csv","tb_in.csv","map_uk.csv","map_in.csv",
+  "group_coa.csv","in_pl_monthly.csv","prior_year_group.csv","intercompany.csv",
+  "subledger_controls.csv","fx_rates.csv","adjustments.json"];
+const OUTPUT_FILES = ["consolidated_tb.csv","eliminations.csv","balance_sheet.json",
+  "profit_and_loss.json","changes_in_equity.json","issues.json","control_figures_dn.json"];
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+const fileListEl = document.getElementById("fileList");
+const runBtn = document.getElementById("runBtn");
+const errorBox = document.getElementById("errorBox");
+const stepsEl = document.getElementById("steps");
+const resultsSection = document.getElementById("resultsSection");
+const kpisEl = document.getElementById("kpis");
+const filesGridEl = document.getElementById("filesGrid");
+
+let selectedFiles = new DataTransfer();
+const manifestStatus = document.getElementById("manifestStatus");
+
+function removeFile(name) {
+  const idx = [...selectedFiles.files].findIndex(f => f.name === name);
+  if (idx > -1) selectedFiles.items.remove(idx);
+  renderFileList();
+}
+
+function removeBtn(name) {
+  const btn = document.createElement("button");
+  btn.className = "remove-btn";
+  btn.type = "button";
+  btn.textContent = "×";
+  btn.title = `Remove ${name}`;
+  btn.addEventListener("click", () => removeFile(name));
+  return btn;
+}
+
+function renderFileList() {
+  fileListEl.innerHTML = "";
+  const names = new Set([...selectedFiles.files].map(f => f.name));
+  REQUIRED.forEach(name => {
+    const li = document.createElement("li");
+    const uploaded = names.has(name);
+    li.innerHTML = `<span>${name}</span>`;
+    const right = document.createElement("span");
+    right.className = `tag ${uploaded ? "" : "fallback"}`;
+    right.textContent = uploaded ? "uploaded" : "missing";
+    li.appendChild(right);
+    if (uploaded) li.appendChild(removeBtn(name));
+    fileListEl.appendChild(li);
+  });
+  const extra = [...names].filter(n => !REQUIRED.includes(n));
+  extra.forEach(name => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${name}</span>`;
+    const right = document.createElement("span");
+    right.className = "tag fallback";
+    right.textContent = "unrecognized name";
+    li.appendChild(right);
+    li.appendChild(removeBtn(name));
+    fileListEl.appendChild(li);
+  });
+
+  const missingCount = REQUIRED.length - [...names].filter(n => REQUIRED.includes(n)).length;
+  if (missingCount === 0 && extra.length === 0) {
+    manifestStatus.textContent = "All 13 required files present.";
+  } else {
+    const parts = [];
+    if (missingCount) parts.push(`${missingCount} required file(s) missing`);
+    if (extra.length) parts.push(`${extra.length} unrecognized file(s)`);
+    manifestStatus.textContent = parts.join(" - ");
+  }
+  runBtn.disabled = missingCount > 0 || extra.length > 0;
+}
+renderFileList();
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("drag"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropzone.classList.remove("drag");
+  for (const f of e.dataTransfer.files) selectedFiles.items.add(f);
+  renderFileList();
+});
+fileInput.addEventListener("change", () => {
+  for (const f of fileInput.files) selectedFiles.items.add(f);
+  renderFileList();
+});
+
+function resetUI() {
+  errorBox.style.display = "none";
+  resultsSection.style.display = "none";
+  kpisEl.innerHTML = "";
+  filesGridEl.innerHTML = "";
+  stepsEl.querySelectorAll("li").forEach(li => li.className = "");
+}
+
+function setActive(label) {
+  const li = stepsEl.querySelector(`li[data-label="${label}"]`);
+  if (li) li.className = "active";
+}
+function setDone(label) {
+  const li = stepsEl.querySelector(`li[data-label="${label}"]`);
+  if (li) li.className = "done";
+  const next = li && li.nextElementSibling;
+  if (next) next.className = "active";
+}
+
+function kpiCard(label, value) {
+  const div = document.createElement("div");
+  div.className = "kpi";
+  div.innerHTML = `<div class="label">${label}</div><div class="value">£${value.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>`;
+  return div;
+}
+
+async function showResults() {
+  const bs = await (await fetch("/output/balance_sheet.json")).json();
+  kpisEl.appendChild(kpiCard("Total assets", bs.total_assets));
+  kpisEl.appendChild(kpiCard("Total liabilities", bs.total_liabilities));
+  kpisEl.appendChild(kpiCard("Total equity", bs.total_equity));
+
+  OUTPUT_FILES.forEach(name => {
+    const ext = name.endsWith(".csv") ? "csv" : "json";
+    const a = document.createElement("a");
+    a.href = `/output/${name}`;
+    a.download = name;
+    a.className = "file-card";
+    a.innerHTML = `<div class="ext ${ext}">${ext.toUpperCase()}</div><div class="name">${name}</div>`;
+    filesGridEl.appendChild(a);
+  });
+  resultsSection.style.display = "block";
+}
+
+runBtn.addEventListener("click", async () => {
+  resetUI();
+  runBtn.disabled = true;
+  stepsEl.querySelector("li").className = "active";
+
+  const form = new FormData();
+  for (const f of selectedFiles.files) form.append("files", f);
+  const uploadRes = await fetch("/upload", { method: "POST", body: form });
+  const uploadData = await uploadRes.json();
+  if (!uploadRes.ok) {
+    const parts = [];
+    if (uploadData.missing && uploadData.missing.length) parts.push(`missing: ${uploadData.missing.join(", ")}`);
+    if (uploadData.extra && uploadData.extra.length) parts.push(`unrecognized: ${uploadData.extra.join(", ")}`);
+    errorBox.textContent = `Upload rejected - ${parts.join("; ")}`;
+    errorBox.style.display = "block";
+    runBtn.disabled = false;
+    return;
+  }
+
+  const source = new EventSource(`/run/${uploadData.run_id}`);
+  source.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.step) setDone(data.step);
+    if (data.error) {
+      errorBox.textContent = data.error;
+      errorBox.style.display = "block";
+      source.close();
+      runBtn.disabled = false;
+    }
+    if (data.done) {
+      showResults();
+      source.close();
+      runBtn.disabled = false;
+    }
+  };
+});
+</script>
+</body>
+</html>
