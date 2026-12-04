@@ -105,3 +105,9 @@ def test_rows_exposes_every_elim_entry_for_eliminations_csv(result):
     assert {"1250", "2150", "4200", "6300", "7300"} <= elim_codes  # intercompany (Stage 7)
     assert {"1600", "1610", "1700", "3100", "3200", "3300", "3400"} <= elim_codes  # acquisition (Stage 8)
     assert consolidated_tb(result["rows"]) == result["tb"]  # the single source of truth for both outputs
+
+
+def test_raises_a_clear_error_when_prior_year_group_csv_is_missing_an_equity_code(monkeypatch):
+    monkeypatch.setattr(load, "load_prior_year_group", lambda: [{"group_account": "3100", "amount_gbp": "0"}])
+    with pytest.raises(ValueError, match=r"prior_year_group\.csv.*3200.*3300.*3400"):
+        aggregate()

@@ -13,8 +13,13 @@ CONSIDERATION_INR = Decimal("690000000.00")  # acquisition_note.md
 
 
 def acquisition_accounting():
-    ownership = Decimal(next(e["ownership_pct"] for e in load.load_entities() if e["entity_id"] == "IN")) / 100
+    india = next((e for e in load.load_entities() if e["entity_id"] == "IN"), None)
+    if india is None:
+        raise ValueError("entities.csv: no row for entity_id 'IN'")
+    ownership = Decimal(india["ownership_pct"]) / 100
     closing_rate = rate(load.load_fx_rates(), "GBP", "INR", "closing")
+    if closing_rate is None:
+        raise ValueError("fx_rates.csv: cannot derive a GBP/INR closing rate (direct or bridged via USD)")
     lineage = [{"file": "acquisition_note.md", "row": "net assets at completion"}]
     return {
         "goodwill_at_acquisition": (CONSIDERATION_INR - NET_ASSETS_AT_COMPLETION_INR * ownership) / closing_rate,

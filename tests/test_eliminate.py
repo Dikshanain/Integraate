@@ -52,3 +52,14 @@ def test_timing_volume_control_figure_is_the_in_transit_amount(eliminated, fx):
 def test_all_elimination_rows_sum_to_zero(eliminated):
     rows, _ = eliminated
     assert abs(sum(r["amount"] for r in rows if r["entity"] == "ELIM")) < Decimal("1e-15")
+
+
+def test_raises_a_clear_error_when_intercompany_csv_has_no_in_transit_invoice(monkeypatch):
+    monkeypatch.setattr(load, "load_intercompany", lambda: [])
+    with pytest.raises(ValueError, match="intercompany.csv"):
+        find_in_transit_invoice()
+
+
+def test_raises_a_clear_error_when_fx_rates_has_no_gbp_usd_closing_rate():
+    with pytest.raises(ValueError, match="fx_rates.csv"):
+        eliminate_intercompany([], [])

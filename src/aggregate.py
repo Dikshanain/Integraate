@@ -65,6 +65,9 @@ def aggregate():
     tb = consolidated_tb(rows)
     acq = acquisition_accounting()
     opening = {r["group_account"]: Decimal(r["amount_gbp"]) for r in load.load_prior_year_group()}
+    missing = sorted({"3100", "3200", "3300", "3400"} - set(opening))
+    if missing:
+        raise ValueError(f"prior_year_group.csv: missing group_account(s): {', '.join(missing)}")
 
     # Credit-normal P&L amounts are stored negative in our convention, so profit = -(this sum).
     india_profit = -sum(r["amount"] for r in rows

@@ -42,9 +42,12 @@ def translate_entities(rows, group_coa, fx_rates):
             continue
         currency = ENTITY_CURRENCY[r["entity"]]
         is_pl = group_coa[r["group_code"]]["statement"] == "PL"
-        gbp_rate = rate(fx_rates, "GBP", currency, PL_RATE_TYPE[r["entity"]] if is_pl else "closing")
-        out.append({**r, "local_amount": r["amount"], "rate": gbp_rate,
-                     "amount": (r["amount"] / gbp_rate) if gbp_rate else None})
+        rate_type = PL_RATE_TYPE[r["entity"]] if is_pl else "closing"
+        gbp_rate = rate(fx_rates, "GBP", currency, rate_type)
+        if gbp_rate is None:
+            raise ValueError(f"fx_rates.csv: cannot derive a GBP/{currency} {rate_type} rate, "
+                              f"needed to translate {r['entity']}'s trial balance")
+        out.append({**r, "local_amount": r["amount"], "rate": gbp_rate, "amount": r["amount"] / gbp_rate})
     return out
 
 
@@ -70,6 +73,8 @@ def retranslate_uk_monetary_items(fx_rates):
             continue
         diff = (Decimal(r["txn_amount"]) / closing) - Decimal(r["balance"])
         lineage = [{"file": "tb_uk.csv", "row": i + 2}]
+        if r["nominal_code"] not in local_to_group:
+            raise ValueError(f"tb_uk.csv: nominal_code {r['nominal_code']!r} not found in map_uk.csv")
         group_code = local_to_group[r["nominal_code"]]
         adjustments += [
             {"entity": "UK", "group_code": group_code, "amount": diff, "lineage": lineage},

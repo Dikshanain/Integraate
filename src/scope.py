@@ -15,10 +15,13 @@ POST_ACQUISITION_MONTHS = {"2024-07", "2024-08", "2024-09", "2024-10", "2024-11"
 def _in_pl_post_acquisition(map_in):
     # Sum each group account's Jul-Dec monthly rows, keeping every contributing row as lineage
     # (several monthly rows can roll up into one group-level total).
+    post_rows = [(i, r) for i, r in enumerate(load.load_in_pl_monthly()) if r["month"] in POST_ACQUISITION_MONTHS]
+    unmapped = sorted({r["ledger_code"] for _, r in post_rows if r["ledger_code"] not in map_in})
+    if unmapped:
+        raise ValueError(f"in_pl_monthly.csv: ledger_code(s) not found in map_in.csv: {', '.join(unmapped)}")
+
     groups = {}
-    for i, r in enumerate(load.load_in_pl_monthly()):
-        if r["month"] not in POST_ACQUISITION_MONTHS:
-            continue
+    for i, r in post_rows:
         code = map_in[r["ledger_code"]]
         amount = Decimal(r["amount"]) if r["dr_cr"] == "Dr" else -Decimal(r["amount"])
         bucket = groups.setdefault(code, {"amount": Decimal("0"), "lineage": []})

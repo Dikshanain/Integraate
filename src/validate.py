@@ -129,6 +129,10 @@ def check_subledger_controls(controls, tb_us, tb_uk, tb_in):
         entity = row["entity_id"]
         kind = "AR" if "receivable" in row["ledger"].lower() else "AP"  # the file only has these two ledgers
         code = CONTROL_ACCOUNTS[entity][kind]
+        if code not in tb[entity]:
+            issues.append(_issue("subledger_controls.csv", f"{entity}-{kind}", None,
+                                  f"{entity} {kind} control account {code} has no balance in tb_{entity.lower()}.csv"))
+            continue
         diff = abs(tb[entity][code]) - Decimal(row["control_total"])
         if diff != 0:
             issues.append(_issue("subledger_controls.csv", f"{entity}-{kind}", diff,

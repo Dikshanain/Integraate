@@ -30,3 +30,16 @@ def test_row_counts_preserved_per_entity(rows):
     assert sum(r["entity"] == "US" for r in rows) == len(load.load_tb_us())
     assert sum(r["entity"] == "UK" for r in rows) == len(load.load_tb_uk())
     assert sum(r["entity"] == "IN" for r in rows) == len(load.load_tb_in())
+
+
+def test_normalize_uk_raises_a_clear_error_on_an_unmapped_nominal_code():
+    with pytest.raises(ValueError, match=r"tb_uk\.csv.*9999"):
+        normalize.normalize_uk([{"nominal_code": "9999", "balance": "100.00"}], {})
+
+
+def test_normalize_in_raises_a_clear_error_on_an_unmapped_ledger_code():
+    # Reproduces the empty-map_in.csv case: every ledger code is unmapped, not just the first.
+    with pytest.raises(ValueError, match=r"tb_in\.csv.*IN-COGS.*IN-REV"):
+        normalize.normalize_in(
+            [{"ledger_code": "IN-REV", "amount": "100.00", "dr_cr": "Dr"},
+             {"ledger_code": "IN-COGS", "amount": "50.00", "dr_cr": "Cr"}], {})

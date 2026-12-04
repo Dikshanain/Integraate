@@ -129,6 +129,9 @@ def run(on_progress=lambda label: None):
         on_progress(label)
 
     try:
+        load.validate_manifest()
+        load.check_group_codes()
+        load.check_entity_data()
         OUTPUT.mkdir(exist_ok=True)
         group_coa = load.load_group_coa()
         result = aggregate()

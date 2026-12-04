@@ -84,3 +84,16 @@ def test_only_two_uk_monetary_items_need_retranslation(fx):
     adjustments, _ = retranslate_uk_monetary_items(fx)
     assert len(adjustments) == 2
     assert sum(a["amount"] for a in adjustments) == 0
+
+
+def test_raises_a_clear_error_when_map_uk_csv_is_missing_a_monetary_item_code(monkeypatch, fx):
+    monkeypatch.setattr(load, "load_map_uk", lambda: {})
+    with pytest.raises(ValueError, match="map_uk.csv"):
+        retranslate_uk_monetary_items(fx)
+
+
+def test_translate_entities_raises_a_clear_error_when_a_required_fx_rate_is_missing(group_coa):
+    rows = [{"entity": "US", "group_code": "4100", "amount": Decimal("-100.00"),
+              "lineage": [{"file": "tb_us.csv", "row": 2}]}]
+    with pytest.raises(ValueError, match="GBP/USD average"):
+        translate_entities(rows, group_coa, [])  # no fx rates at all

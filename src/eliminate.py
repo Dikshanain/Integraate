@@ -19,7 +19,11 @@ def find_in_transit_invoice():
     ic = load.load_intercompany()
     us_refs = {r["doc_ref"] for r in ic if r["reporting_entity"] == "US"}
     uk_refs = {r["doc_ref"] for r in ic if r["reporting_entity"] == "UK"}
-    missing_ref = next(iter(us_refs - uk_refs))
+    in_transit = us_refs - uk_refs
+    if len(in_transit) != 1:
+        raise ValueError(f"intercompany.csv: expected exactly one in-transit invoice "
+                          f"(booked by US, not yet by UK), found {len(in_transit)}")
+    missing_ref = next(iter(in_transit))
     return next(r for r in ic if r["doc_ref"] == missing_ref and r["reporting_entity"] == "US")
 
 
@@ -29,6 +33,8 @@ def _amount(rows, entity, group_code):
 
 def eliminate_intercompany(rows, fx_rates):
     closing = rate(fx_rates, "GBP", "USD", "closing")
+    if closing is None:
+        raise ValueError("fx_rates.csv: cannot derive a GBP/USD closing rate")
     in_transit = find_in_transit_invoice()
     in_transit_gbp = Decimal(in_transit["doc_amount"]) / closing
     lineage = [{"file": "intercompany.csv", "row": in_transit["doc_ref"]}]

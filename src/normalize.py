@@ -23,6 +23,10 @@ def normalize_us(tb_us):
 
 
 def normalize_uk(tb_uk, map_uk):
+    unmapped = sorted({r["nominal_code"] for r in tb_uk
+                        if r["nominal_code"] not in UK_OVERRIDES and r["nominal_code"] not in map_uk})
+    if unmapped:
+        raise ValueError(f"tb_uk.csv: nominal_code(s) not found in map_uk.csv: {', '.join(unmapped)}")
     return [
         {"entity": "UK", "group_code": UK_OVERRIDES.get(r["nominal_code"], map_uk[r["nominal_code"]]),
          "amount": Decimal(r["balance"]),
@@ -32,6 +36,9 @@ def normalize_uk(tb_uk, map_uk):
 
 
 def normalize_in(tb_in, map_in):
+    unmapped = sorted({r["ledger_code"] for r in tb_in if r["ledger_code"] not in map_in})
+    if unmapped:
+        raise ValueError(f"tb_in.csv: ledger_code(s) not found in map_in.csv: {', '.join(unmapped)}")
     return [
         {"entity": "IN", "group_code": map_in[r["ledger_code"]],
          "amount": Decimal(r["amount"]) if r["dr_cr"] == "Dr" else -Decimal(r["amount"]),

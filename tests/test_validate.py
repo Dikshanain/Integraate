@@ -1,7 +1,7 @@
 """Runs Stage 1 against the real take-home bundle and checks it catches every known trap."""
 import pytest
 
-from src.validate import run_checks
+from src.validate import check_subledger_controls, run_checks
 
 
 @pytest.fixture(scope="module")
@@ -45,3 +45,9 @@ def test_uk_subledger_gaps_flagged(issues):
 
 def test_missing_sgd_closing_rate_flagged(issues):
     assert any("GBP/SGD closing" in d for d in _descriptions(issues))
+
+
+def test_subledger_control_with_no_matching_tb_balance_is_flagged_not_crashed():
+    controls = [{"entity_id": "US", "ledger": "Accounts receivable", "control_total": "100.00"}]
+    issues = check_subledger_controls(controls, [], [], [])  # empty tb_us.csv - no "1200" balance exists
+    assert any("US AR control account 1200 has no balance in tb_us.csv" in i["description"] for i in issues)

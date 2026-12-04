@@ -33,3 +33,15 @@ def test_goodwill_and_nci_translated_at_closing_rate(result):
     closing_rate = rate(load.load_fx_rates(), "GBP", "INR", "closing")
     assert result["goodwill_at_acquisition"] == Decimal("147600000.00") / closing_rate
     assert result["nci_at_acquisition"] == Decimal("135600000.00") / closing_rate
+
+
+def test_raises_a_clear_error_when_entities_csv_has_no_india_row(monkeypatch):
+    monkeypatch.setattr(load, "load_entities", lambda: [])
+    with pytest.raises(ValueError, match="entities.csv"):
+        acquisition_accounting()
+
+
+def test_raises_a_clear_error_when_fx_rates_csv_cannot_bridge_gbp_inr(monkeypatch):
+    monkeypatch.setattr(load, "load_fx_rates", lambda: [])
+    with pytest.raises(ValueError, match="fx_rates.csv"):
+        acquisition_accounting()

@@ -10,11 +10,18 @@ from decimal import Decimal
 
 from . import load
 from .acquisition import CONSIDERATION_INR, NET_ASSETS_AT_COMPLETION_INR, acquisition_accounting
+from .aggregate import aggregate
 from .post_adjustments import _group_code, post_adjustments
 from .translate import rate, translate_all
 from .validate import CONTROL_ACCOUNTS, run_checks
 
 TOLERANCE = Decimal("1e-6")
+
+# No policy-stated threshold (see DECISIONS.md) - a one-year translation-reserve movement this
+# large relative to total assets is implausible FX noise for two modest foreign subsidiaries,
+# and far more likely a missing/broken entity feed that the plug (aggregate.py's
+# translation_reserve_closing, defined to force the balance sheet to balance) absorbed silently.
+TRANSLATION_RESERVE_MATERIALITY = Decimal("0.05")
 
 
 def recheck_goodwill(result):
@@ -29,6 +36,23 @@ def recheck_goodwill(result):
 def recheck_balance_sheet_construction(result):
     """Tautological by definition (see module docstring) - not proof the numbers are correct."""
     return abs(result["total_assets"] - result["total_liabilities"] - result["total_equity"]) < TOLERANCE
+
+
+def check_translation_reserve_movement(result):
+    """The plug absorbs ANY upstream arithmetic error, not just real FX effects, and still
+    reports a "balanced" sheet - so flag it, rather than silently trust it, when it's implausibly
+    large for what it's supposed to represent. Returns an issue dict, or None if plausible."""
+    movement, assets = result["translation_reserve_movement"], result["total_assets"]
+    limit = TRANSLATION_RESERVE_MATERIALITY * abs(assets)
+    if abs(movement) <= limit:
+        return None
+    return {
+        "file": "control_figures", "line": None, "amount": float(movement),
+        "description": f"translation_reserve_movement ({movement:.2f}) exceeds "
+                        f"{TRANSLATION_RESERVE_MATERIALITY:.0%} of total_assets ({assets:.2f}) - implausible "
+                        "for FX translation noise alone, likely an upstream data problem the plug absorbed",
+        "action": "flagged", "group_codes": ["3300"],
+    }
 
 
 def journal_counts():
@@ -87,6 +111,9 @@ def finalize_issues():
         "action": "assumed",
         "group_codes": ["1700", "3300"],
     })
+    movement_issue = check_translation_reserve_movement(aggregate())
+    if movement_issue:
+        issues.append(movement_issue)
     for issue in issues:
         issue.setdefault("group_codes", None)
     return issues

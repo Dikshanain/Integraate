@@ -3,8 +3,8 @@ from decimal import Decimal
 import pytest
 
 from src.aggregate import aggregate
-from src.finalize import (control_figures, finalize_issues, journal_counts,
-                           recheck_balance_sheet_construction, recheck_goodwill)
+from src.finalize import (check_translation_reserve_movement, control_figures, finalize_issues,
+                           journal_counts, recheck_balance_sheet_construction, recheck_goodwill)
 
 
 @pytest.fixture(scope="module")
@@ -58,6 +58,17 @@ def test_finalize_issues_tags_group_codes_only_where_genuinely_known():
 def test_journal_counts_match_dispositions():
     counts = journal_counts()
     assert counts["posted"] + counts["rejected"] + counts["held"] == 20
+
+
+def test_translation_reserve_movement_is_not_flagged_on_real_data(result):
+    assert check_translation_reserve_movement(result) is None
+
+
+def test_translation_reserve_movement_is_flagged_when_implausibly_large(result):
+    anomalous = {**result, "translation_reserve_movement": result["total_assets"] * Decimal("0.5")}
+    issue = check_translation_reserve_movement(anomalous)
+    assert issue["group_codes"] == ["3300"]
+    assert "exceeds 5%" in issue["description"]
 
 
 def test_control_figures_has_the_twelve_required_keys(result):

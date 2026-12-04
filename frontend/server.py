@@ -13,12 +13,7 @@ from flask import Flask, Response, request, send_from_directory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src import write_output  # noqa: E402
-
-REQUIRED_FILES = [
-    "entities.csv", "tb_us.csv", "tb_uk.csv", "tb_in.csv", "map_uk.csv", "map_in.csv",
-    "group_coa.csv", "in_pl_monthly.csv", "prior_year_group.csv", "intercompany.csv",
-    "subledger_controls.csv", "fx_rates.csv", "adjustments.json",
-]
+from src.load import REQUIRED_FILES  # noqa: E402
 
 UPLOADS = Path(__file__).resolve().parent / "uploads"
 app = Flask(__name__, static_folder=None)
